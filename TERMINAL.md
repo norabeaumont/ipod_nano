@@ -206,3 +206,7 @@ are logged.
     - Runs the stop script: stops both servers using the saved process IDs, then
       the ports are re-checked to confirm they are down.
     - Outcome: both stopped; ports :8000 and :3000 no longer respond (as wanted).
+
+34. `git add -A && git commit -m "Phase 6: start/stop scripts and README"`
+    - Saves a snapshot of the scripts and README. Local only, no upload.
+    - Outcome: snapshot `1cab80b` created, 7 files.
