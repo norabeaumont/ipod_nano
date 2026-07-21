@@ -248,3 +248,8 @@ are logged.
 41. `git add -A && git commit -m "Add optional Google Sheets feature-review export"`
     - Saves a snapshot of the Sheets export work (verified no .env or key staged).
     - Outcome: snapshot `0f4eaae` created, 7 files.
+
+42. `scripts/stop.sh`
+    - Stops the backend and frontend dev servers that were left running for the
+      UI review, and re-checks the ports to confirm they are down.
+    - Outcome: both stopped; ports :8000 and :3000 no longer respond.
