@@ -1,0 +1,75 @@
+"""FastAPI backend for the Pokemon Battle Predictor.
+
+Endpoints:
+  GET  /api/pokemon           -> list of Pokemon for the picker
+  POST /api/predict           -> win probability for each of two chosen Pokemon
+
+Also serves the built Next.js site at / when it exists (frontend/out). Run with:
+  uv run uvicorn main:app --reload --port 8000
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Union
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+import db
+from predictor import predict_win_prob
+
+app = FastAPI(title="Pokemon Battle Predictor")
+
+# During development the Next.js dev server runs on :3000 and calls this API.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class PredictRequest(BaseModel):
+    a: Union[int, str]
+    b: Union[int, str]
+
+
+@app.get("/api/pokemon")
+def api_pokemon() -> list[dict]:
+    return db.list_pokemon()
+
+
+@app.post("/api/predict")
+def api_predict(req: PredictRequest) -> dict:
+    a = db.get_pokemon(req.a)
+    b = db.get_pokemon(req.b)
+    if a is None:
+        raise HTTPException(status_code=404, detail=f"Unknown Pokemon: {req.a}")
+    if b is None:
+        raise HTTPException(status_code=404, detail=f"Unknown Pokemon: {req.b}")
+    if a["id"] == b["id"]:
+        raise HTTPException(status_code=400, detail="Pick two different Pokemon")
+
+    p_a = predict_win_prob(a, b)
+    p_b = 1.0 - p_a
+    return {
+        "a": {"id": a["id"], "name": a["name"], "win_probability": round(p_a, 4)},
+        "b": {"id": b["id"], "name": b["name"], "win_probability": round(p_b, 4)},
+    }
+
+
+# Serve the built frontend at / if present; otherwise expose a small info root.
+FRONTEND_OUT = Path(__file__).resolve().parent.parent / "frontend" / "out"
+if FRONTEND_OUT.is_dir():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_OUT), html=True), name="frontend")
+else:
+    @app.get("/")
+    def root() -> dict:
+        return {
+            "status": "ok",
+            "message": "Pokemon Battle Predictor API. Frontend build not found yet.",
+            "endpoints": ["/api/pokemon", "/api/predict"],
+        }

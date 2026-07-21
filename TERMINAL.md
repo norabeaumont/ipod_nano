@@ -120,3 +120,37 @@ are logged.
       into a local SQLite file (`ml/data/pokemon.db`) the web app will query.
       The file is git-ignored.
     - Outcome: database built with 151 Pokemon.
+
+18. `git status` / `git check-ignore ml/data/pokemon.db`
+    - Checks what changed and confirms the SQLite database is being left out of
+      saves (as intended). Read-only.
+    - Outcome: confirmed the database is ignored.
+
+19. `git add -A && git commit -m "Phase 3: feature engineering, model training, and SQLite build"`
+    - Saves a snapshot of the Phase 3 work (the model code, the trained model
+      file, and the doc/log updates). Local only, no upload.
+    - Outcome: snapshot `d4fded1` created, 10 files.
+
+### Phase 4 — the backend web server
+
+20. `uv init --bare backend`
+    - Sets up a new folder `backend` as a Python project (config file only).
+    - Outcome: project created.
+
+21. `uv add fastapi "uvicorn[standard]" numpy scikit-learn joblib` (inside `backend`)
+    - Installs the backend's libraries: the web framework (fastapi), the web
+      server (uvicorn), and the tools needed to load and run the trained model.
+    - Outcome: packages installed.
+
+22. `uv run uvicorn main:app --port 8000` (inside `backend`, run in background)
+    - Starts the backend web server locally on port 8000 so it can be tested.
+      Only reachable on this computer.
+    - Outcome: server started; later stopped after testing.
+
+23. Several `curl` requests to `http://127.0.0.1:8000/...`
+    - Sends test requests to the running server: the info page, the Pokemon
+      list, and several prediction requests (both by name and by number),
+      including reverse-order and error cases.
+    - Outcome: all correct - list returns 151 Pokemon; Charizard beats Venusaur
+      0.994/0.006; Mewtwo beats Caterpie 0.9998; predictions are symmetric;
+      duplicate pick returns a 400 error; unknown name returns a 404 error.
