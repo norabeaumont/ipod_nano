@@ -154,3 +154,30 @@ are logged.
     - Outcome: all correct - list returns 151 Pokemon; Charizard beats Venusaur
       0.994/0.006; Mewtwo beats Caterpie 0.9998; predictions are symmetric;
       duplicate pick returns a 400 error; unknown name returns a 404 error.
+
+24. `git add -A && git commit -m "Phase 4: FastAPI backend"`
+    - Saves a snapshot of the backend work. Local only, no upload.
+    - Outcome: snapshot `7955333` created, 6 files.
+
+### Phase 5 — the web page (frontend)
+
+25. `node --version` / `npm --version`
+    - Checks Node.js and npm are installed (needed to build the web page).
+    - Outcome: Node 24.16.0, npm 11.13.0.
+
+26. `npx create-next-app@latest frontend --ts --app --tailwind --eslint ...`
+    - Uses the official Next.js generator to create the `frontend` folder with a
+      starter web app (TypeScript, styling via Tailwind). Downloads packages.
+    - Outcome: frontend created (Next.js 16, React 19).
+
+27. `npm run build` (inside `frontend`)
+    - Compiles the web page, checks the code for errors, and produces the final
+      static website into `frontend/out` (which the backend serves).
+    - Outcome: compiled successfully, no errors; static site generated.
+
+28. `uv run uvicorn main:app --port 8000` (backend, background) + `curl` checks
+    - Restarts the backend now that the web page is built, and confirms the
+      homepage serves the actual app and the prediction API still works.
+    - Outcome: homepage shows the "Pokemon Battle Predictor" title; Charizard vs
+      Blastoise returns Blastoise favored 0.994 (water beats fire); sprite images
+      load (HTTP 200).
