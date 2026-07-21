@@ -1,1 +1,103 @@
-xxx
+# Pokemon Battle Predictor
+
+## Scope
+A website where the user picks two Pokemon and gets a predicted win probability
+for each, based on a machine learning model trained on their stats and types.
+No user accounts, no move-by-move battle simulation in the live app — just prompt user to select two Pokemon, put them in a ring with fighting visuals, get a prediction. Runs locally only, via a Python venv
+for the backend and the Next.js dev server for the frontend (no Docker).
+
+## Project structure
+```
+/frontend     # Next.js app - Pokemon picker + prediction display
+/backend      # FastAPI app, serves API + static frontend build at /, loads trained model
+/ml           # data collection, feature engineering, battle simulation, model training
+/scripts      # start/stop scripts (Mac, PC, Linux)
+/docs         # planning docs - read docs/PLAN.md before starting
+/.env         # GOOGLE_SHEETS_CREDENTIALS_PATH lives here, gitignored
+```
+
+## Data pipeline
+1. **Collect**: pull every Pokemon's data from PokeAPI (pokeapi.co) — base
+   stats (HP/Attack/Defense/Sp.Atk/Sp.Def/Speed), primary and secondary type,
+   abilities, height, weight, generation. Do not scrape pokemon.com; PokeAPI
+   is free, structured, and covers the same data without ToS or JS-rendering
+   issues.
+2. **Store for review**: write the collected data to a Google Sheet as a flat
+   table (one row per Pokemon, one column per feature) via the Google Sheets
+   API, using a service account key at the path in
+   `GOOGLE_SHEETS_CREDENTIALS_PATH` — flag clearly and stop if it's missing.
+   This sheet is for feature review, not the app's runtime data store.
+3. **Generate training labels**: no site has real battle outcome data, so
+   simulate it. For every Pokemon pair, run a simplified damage-formula
+   battle (type effectiveness × stats, with the same random-roll variance
+   real battles have — crit chance, damage roll range) N times and record
+   the win rate. This produces the labels the model trains on. Document the
+   simulation assumptions (N, crit rate, damage roll range, whether status
+   moves/abilities are modeled) in docs/PLAN.md.
+4. **Feature engineer**: build the actual model input from stat
+   differences (not raw values) between the two Pokemon, a type-effectiveness
+   multiplier for each direction, and base-stat-total difference. Document
+   the final feature list in docs/PLAN.md.
+
+## Technical decisions
+- Frontend: Next.js
+- Backend: Python FastAPI, also serves the built static Next.js site at `/`
+- Packaging: no Docker. Backend runs in a Python virtual environment managed
+  with `uv`; frontend runs via `npm run dev`. Document the exact startup
+  commands for both in the README.
+- Python package manager: `uv`
+- Data source: PokeAPI (pokeapi.co) — no auth required.
+- Google Sheets: `GOOGLE_SHEETS_CREDENTIALS_PATH` read from `.env` in the
+  project root, points to a service account JSON key.
+- ML: scikit-learn (or XGBoost if it meaningfully outperforms in testing) for
+  a binary classifier predicting win probability. Train on simulated battle
+  outcomes. State the model choice and why in docs/PLAN.md.
+- Database: SQLite, local file, created automatically on first run if it
+  doesn't exist. Stores the trained-on feature table for the app to query —
+  not a live copy of the Google Sheet.
+- Scripts: start/stop scripts for Mac, PC, and Linux in `scripts/` — these
+  activate the venv and start FastAPI, and start the Next.js dev server, no
+  Docker commands involved.
+
+## Starting point
+No existing frontend or backend — this is a from-scratch build. Do the data
+pipeline and model training first (in `/ml`), then wire the trained model
+into a working FastAPI + Next.js app.
+
+## Security — Google service account key
+- The key file must live **outside the repo directory** (e.g. `~/secrets/`),
+  never inside it. `.env` only stores the path to it via
+  `GOOGLE_SHEETS_CREDENTIALS_PATH`.
+- Add a `.gitignore` **before any other work**, covering `.env`, `*.db`, and any
+  credential file patterns.
+- Before the first commit, confirm the key was never staged:
+  ```
+  git log --all --full-history -- "*.json" | grep -i credential
+  ```
+  If anything shows up, stop and flag it — do not proceed until resolved.
+- The service account must have **edit access to the one target Google Sheet
+  only**, not broader Drive/Sheets API permissions.
+- This repo is public — treat any accidental commit of the key as **immediately
+  compromised** and flag it (so it can be revoked/rotated) rather than just
+  deleting the file in a later commit.
+
+## Coding standards
+1. Use current, idiomatic versions of libraries as of today. This applies to
+   library choices and patterns — not to architectural decisions already
+   fixed above (data source, DB, packaging).
+2. Keep it simple. Never over-engineer. No speculative features (no user
+   accounts, no move-by-move battle animation) — the deliverable is a
+   two-Pokemon picker with a win-probability output.
+3. Be concise. Keep the README minimal. No emojis, ever.
+4. When something breaks, find the root cause before attempting a fix. Don't
+   guess — confirm with evidence, then fix the cause, not the symptom.
+5. No automated test suite for MVP — manual testing only, unless
+   docs/PLAN.md says otherwise.
+6. Commit after each working increment. Never commit `.env`, the Google
+   service account key, or the SQLite file.
+
+## Working documentation
+All planning and execution docs live in `docs/`. Read `docs/PLAN.md` before
+starting any work. docs/PLAN.md must record: the battle simulation
+assumptions, the final feature list, the model choice and why, and model
+accuracy on a held-out set.

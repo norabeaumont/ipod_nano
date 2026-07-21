@@ -1,0 +1,35 @@
+# Secrets — never commit
+.env
+*.env
+# Credential / service-account keys (key lives OUTSIDE the repo; see AGENTS.md)
+*credential*
+*service-account*
+*service_account*
+secrets/
+gcp-*.json
+# SQLite / local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+ml/data/cache/
+
+# Node / Next.js
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+*.swp
+.vscode/
+.idea/

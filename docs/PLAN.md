@@ -1,0 +1,190 @@
+# PLAN — Pokemon Battle Predictor
+
+Working plan and source of truth for build decisions. Read this before starting
+any work in the repo. Update it as decisions change.
+
+## Goal
+
+Local-only web app: the user picks two Pokemon and gets a predicted win
+probability for each, from an ML model trained on simulated battle outcomes.
+No accounts, no live move-by-move battle. Next.js frontend, FastAPI backend
+(also serves the built frontend at `/`), scikit-learn model.
+
+## Locked decisions
+
+- **Roster scope:** Generation 1 only — the 151 Pokemon (National Dex #1–151).
+  This gives 151 choose 2 = 11,325 unique ordered-agnostic pairs to simulate.
+  Chosen for fast iteration; expandable to later generations without rework.
+- **Simulation fidelity:** simple + fast. Damage is a function of stats and type
+  effectiveness with the random variance real battles have (crit + damage roll).
+  No abilities, no status conditions, no per-move selection modeled.
+- **Google Sheets:** service account not set up yet. The collection step must
+  detect a missing `GOOGLE_SHEETS_CREDENTIALS_PATH` (or unreadable key) and stop
+  with a clear message, without blocking local development of later stages.
+- **Model:** scikit-learn binary classifier by default. XGBoost only if it
+  meaningfully beats sklearn on the held-out set (documented below if adopted).
+- **Testing:** manual only for MVP.
+- **Packaging:** no Docker. Backend in a `uv`-managed venv; frontend `npm run dev`.
+
+## Data pipeline
+
+### 1. Collect (`/ml`)
+Pull each of the 151 Gen-1 Pokemon from PokeAPI (pokeapi.co, no auth):
+base stats (HP, Attack, Defense, Sp.Atk, Sp.Def, Speed), primary and secondary
+type, abilities, height, weight, generation. Cache raw responses locally to
+avoid re-hitting the API on every run.
+
+### 2. Store for review
+Write the collected data to a Google Sheet as a flat table (one row per Pokemon,
+one column per feature) via the Google Sheets API, using the service account key
+at the **out-of-repo path** in `GOOGLE_SHEETS_CREDENTIALS_PATH` (see Security).
+If the env var is unset or the key is missing/unreadable, flag it clearly and
+stop. This sheet is for human feature review only — it is not the app's runtime
+data store.
+
+### 3. Generate training labels (battle simulation)
+No real battle-outcome dataset exists, so simulate it. For every unique Gen-1
+pair, run a simplified damage-formula battle N times and record Pokemon A's win
+rate. That win rate (and its complement for B) is the training label.
+
+**Simulation assumptions (defaults — adjust here if changed):**
+- **N (simulations per pair):** 1000.
+- **Damage formula:** simplified Gen damage formula with Level fixed at **L=50**:
+  `dmg = ((2·L/5 + 2)·P·atk/def)/50 + 2`, then multiplied by type × crit ×
+  roll, floored to an integer, with a **minimum of 1 damage per hit** — this floor
+  applies even to a 0× type immunity (see Accepted simplifications below).
+  `atk`/`def` are the attacker's offensive stat and the defender's matching
+  defensive stat.
+- **Base power (P):** **60** (fixed; stands in for a generic mid-tier move).
+- **Physical vs special split:** each attacker uses whichever of
+  (Attack vs defender Defense) or (Sp.Atk vs defender Sp.Def) yields more damage.
+- **Type effectiveness:** standard type chart, product of both defender types
+  (0×, 0.25×, 0.5×, 1×, 2×, 4×). A **dual-type attacker uses its most effective
+  type** (the max multiplier across its types) against the defender — this stands
+  in for a player choosing their best-matching move. Applied per attack direction
+  independently.
+- **Turn order:** faster Speed attacks first each round; ties broken randomly.
+- **Crit:** probability 1/24 (~4.17%) per hit, dealing 1.5× damage.
+- **Damage roll:** uniform random multiplier in [0.85, 1.00] per hit.
+- **HP pool:** base HP stat × **HP_SCALE = 3** (keeps typical battles to ~6–9
+  hits, well under the turn cap).
+- **Win condition:** first to reduce the opponent to 0 HP wins.
+- **Turn cap + tie-break:** hard cap of **100 turns**. If neither faints by then,
+  the Pokemon with the **higher remaining HP percentage** wins; an exact tie is
+  scored as **0.5** to each (split, not excluded), so every pair yields a label.
+  The min-1-damage floor plus this cap guarantee every simulation terminates.
+- **Not modeled:** abilities, held items, status conditions (burn/paralysis/etc),
+  move selection/PP, switching, multi-turn moves, weather, stat stages.
+
+**Implementation & expected runtime:** the simulation is **numpy-vectorized over
+the N=1000 axis** — each pair runs its 1000 battles as parallel arrays (HP as a
+length-1000 vector) stepped turn-by-turn until all resolve or hit the cap, rather
+than a per-battle Python loop. Rough cost: ~11,325 pairs × ~15 turn-steps ×
+vectorized 1000-wide ops, i.e. tens of millions of cheap array ops. Expected
+runtime is **seconds to a couple of minutes** on a laptop; the actual timing is
+recorded here after Phase 2 runs. — _timing TBD._
+
+**Accepted simplifications & expected model properties** (documented on purpose —
+not bugs, do not "fix" later):
+- **Min-1-damage overrides true immunities.** A real 0× type immunity (e.g.
+  Normal attacking Ghost) still chips 1 damage per hit in the simulation instead
+  of dealing nothing. This is an accepted simplification — it guarantees
+  termination and keeps the damage step branch-free — and it slightly understates
+  the real-game advantage of an immunity. Because dual-type attackers pick their
+  most effective type, genuine 0× cases only occur for mono-type attackers whose
+  sole type is immune against the defender.
+- **"Best type" systematically favors dual-type Pokemon.** Because a dual-type
+  attacker always uses the better of its two type multipliers, dual-types get a
+  structural edge over mono-types in the labels — and the trained model will
+  reflect that. This is an intended, expected property (it approximates a
+  competent player picking their best move), confirmed by the user. Do not
+  mistake it for an error when reviewing feature importances or results later.
+
+### 4. Feature engineering
+Model input is built from the *pair*, not raw single-Pokemon values:
+- Per-stat differences A − B for all six base stats (6 features).
+- Type-effectiveness multiplier of A attacking B, and of B attacking A
+  (2 features).
+- Base-stat-total (BST) difference A − B (1 feature).
+
+**Final feature list (9 features):**
+`hp_diff, atk_diff, def_diff, spatk_diff, spdef_diff, speed_diff,
+type_mult_a_vs_b, type_mult_b_vs_a, bst_diff`.
+
+Label: 1 if A won the majority of simulated battles, with the simulated win rate
+also retained so the model can be trained/evaluated as probability if useful.
+
+## Model
+
+- **Type:** binary classifier predicting P(A beats B); `predict_proba` gives the
+  win probability shown in the UI. B's probability is 1 − P(A).
+- **Default:** scikit-learn (e.g. gradient-boosted trees / logistic regression —
+  final choice recorded after comparison).
+- **Split:** train/held-out split of the pair dataset; no pair leakage.
+- **Symmetry:** enforce/verify P(A vs B) ≈ 1 − P(B vs A) either by training on
+  both orderings or averaging both directions at inference.
+- **Persistence:** trained model serialized to disk in `/ml` (or `/backend`);
+  the feature table written to SQLite for the app to query.
+- **Accuracy:** held-out accuracy (and log loss / Brier score) recorded here
+  after training. — _TBD, fill in after Phase 3._
+
+## Runtime data store
+
+SQLite, local file, created automatically on first run. Holds the trained-on
+Pokemon feature table so the backend can look up two chosen Pokemon and build the
+9-feature vector at prediction time. Not a live mirror of the Google Sheet.
+The SQLite file is gitignored.
+
+## Application
+
+- **Backend (`/backend`):** FastAPI. Loads the trained model at startup, exposes
+  a prediction endpoint (input: two Pokemon ids/names → output: each one's win
+  probability), and serves the built static Next.js site at `/`.
+- **Frontend (`/frontend`):** Next.js. Two-Pokemon picker, a "ring" with
+  fighting visuals, and a win-probability display. No accounts, no battle
+  animation beyond the ring framing.
+- **Scripts (`/scripts`):** start/stop scripts for Mac, PC, Linux — activate the
+  venv + start FastAPI, and start the Next.js dev server. No Docker.
+
+## Build order
+
+0. Write this plan (done — refine as decisions land). Add `.gitignore` (`.env`,
+   `*.db`, credential patterns) **before any other work** — see Security.
+1. Data collection from PokeAPI + Google Sheet export (halts if no creds; key
+   read from the out-of-repo path in `GOOGLE_SHEETS_CREDENTIALS_PATH`).
+2. Battle simulation → labels for all 11,325 Gen-1 pairs.
+3. Feature engineering + model training + held-out evaluation; persist model +
+   SQLite. Record accuracy above.
+4. FastAPI backend: predict endpoint + serve built frontend.
+5. Next.js frontend: picker + ring + prediction display.
+6. Start/stop scripts + minimal README with exact startup commands.
+
+## Security — Google service account key
+
+This repo is **public**, so key hygiene is a hard requirement, not a nicety.
+
+- **Key location:** the service account JSON key lives **outside the repo**
+  (e.g. `~/secrets/`), never inside the working tree. `.env` stores only the
+  *path* to it via `GOOGLE_SHEETS_CREDENTIALS_PATH`.
+- **.gitignore first:** before any other work (before Phase 1), add a
+  `.gitignore` covering `.env`, `*.db`, and credential file patterns
+  (`*.json` credential keys, `*credential*`, `*service-account*`, `secrets/`).
+- **Least privilege:** the service account has **edit access to the single
+  target Google Sheet only** — not broad Drive or Sheets API scope.
+- **Pre-first-commit check:** confirm no key was ever staged with
+  ```
+  git log --all --full-history -- "*.json" | grep -i credential
+  ```
+  If anything shows up, **stop and flag it** — do not proceed until resolved.
+- **Leak response:** treat any accidental commit of the key as **immediately
+  compromised** — flag it so it can be revoked/rotated; do not "fix" it by
+  merely deleting the file in a later commit (git history still exposes it).
+
+## Conventions
+
+- Manual testing only for MVP.
+- Commit after each working increment.
+- Never commit `.env`, the Google service account key, or the SQLite file
+  (enforced by `.gitignore`; see Security above).
+- Keep it simple; no speculative features. No emojis.
+- On failure, find the root cause with evidence before fixing.
