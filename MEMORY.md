@@ -13,3 +13,7 @@ not project spec (see AGENTS.md and docs/PLAN.md for that).
 
 - **Plan before coding.** For non-trivial work, present an execution plan and get
   explicit sign-off before writing implementation code.
+
+- **Log terminal commands.** Record every terminal command run in this repo to
+  `TERMINAL.md` (chronological, with a plain-language description and outcome for
+  each), and keep it up to date as new commands are run.

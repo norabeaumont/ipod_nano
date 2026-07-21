@@ -82,7 +82,16 @@ length-1000 vector) stepped turn-by-turn until all resolve or hit the cap, rathe
 than a per-battle Python loop. Rough cost: ~11,325 pairs × ~15 turn-steps ×
 vectorized 1000-wide ops, i.e. tens of millions of cheap array ops. Expected
 runtime is **seconds to a couple of minutes** on a laptop; the actual timing is
-recorded here after Phase 2 runs. — _timing TBD._
+recorded here after Phase 2 runs. — **Actual: 4.9s** for all 11,325 pairs ×
+1000 sims (numpy-vectorized over the N axis, per-pair Python loop).
+
+**Observed label distribution (2026-07-21 run, seed 20260721):** ~93% of pairs
+are decisive (win rate >0.95 or <0.05); ~840 are graded in between; mean win rate
+for the lower-id side is ~0.40 (expected — Gen-1's strongest Pokemon cluster at
+high dex numbers). The high decisiveness is a faithful consequence of the
+low-variance model (crit + narrow damage roll only, no items/status/switching)
+averaged over 1000 sims. Accepted for the MVP; if more graded probabilities are
+wanted later, reduce sims-per-pair, widen the damage roll, or lower HP_SCALE.
 
 **Accepted simplifications & expected model properties** (documented on purpose —
 not bugs, do not "fix" later):
