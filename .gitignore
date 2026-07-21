@@ -28,6 +28,10 @@ frontend/out/
 frontend/node_modules/
 npm-debug.log*
 
+# Script runtime files
+scripts/*.pid
+scripts/*.log
+
 # OS / editor
 .DS_Store
 *.swp

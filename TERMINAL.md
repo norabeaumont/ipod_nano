@@ -181,3 +181,28 @@ are logged.
     - Outcome: homepage shows the "Pokemon Battle Predictor" title; Charizard vs
       Blastoise returns Blastoise favored 0.994 (water beats fire); sprite images
       load (HTTP 200).
+
+29. `git add -A && git commit -m "Phase 5: Next.js frontend (animated battle ring)"`
+    - Saves a snapshot of the frontend. Local only, no upload.
+    - Outcome: snapshot `d2ea3ab` created, 20 files.
+
+### Phase 6 — start/stop scripts and README
+
+30. `chmod +x scripts/start.sh scripts/stop.sh`
+    - Marks the Mac/Linux scripts as runnable (changes file permissions only).
+    - Outcome: both scripts are now executable.
+
+31. `scripts/start.sh`
+    - Runs the start script: launches the backend (:8000) and the frontend dev
+      server (:3000) in the background and saves their process IDs.
+    - Outcome: both servers started.
+
+32. `curl` checks on :8000 and :3000
+    - Confirms both servers came up: backend returns 151 Pokemon; the frontend
+      page loads with the correct title.
+    - Outcome: backend 151 Pokemon; frontend HTTP 200, title correct.
+
+33. `scripts/stop.sh`
+    - Runs the stop script: stops both servers using the saved process IDs, then
+      the ports are re-checked to confirm they are down.
+    - Outcome: both stopped; ports :8000 and :3000 no longer respond (as wanted).
