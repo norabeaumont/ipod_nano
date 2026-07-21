@@ -1,55 +1,122 @@
 # TERMINAL — command log
 
-A chronological log of terminal commands run in this repo, with a plain-language
-description and outcome for each. Newest entries at the bottom. Read-only checks
-and mutating commands are both logged.
+A plain-language, chronological record of every terminal command run in this
+repo, what it was for, and what happened. Newest entries at the bottom. Both
+"look but don't change anything" checks and commands that create or change files
+are logged.
 
 ## 2026-07-21
 
+### Setup and safety checks
+
 1. `mkdir -p docs`
-   - Create the `docs/` directory for planning docs.
-   - Outcome: created.
+   - Makes a folder called `docs` to hold the project's planning documents.
+   - Outcome: folder created.
 
 2. `git log --all --full-history --name-only -- "*.json"`
-   - Security check: list every JSON file ever committed, to confirm no
-     service-account key was leaked into git history.
-   - Outcome: empty output — history clean.
+   - Safety check. Looks back through the entire project history for any file
+     ending in `.json`, because that's the file type the secret Google login key
+     uses. This confirms no secret key was ever accidentally saved into the
+     project. Only reads history; changes nothing.
+   - Outcome: nothing listed — history is clean, no key was ever committed.
 
 3. `uv --version`
-   - Check the `uv` Python package manager is installed.
-   - Outcome: uv 0.9.28.
+   - Checks that `uv` (the tool that manages our Python setup) is installed.
+   - Outcome: version 0.9.28 is installed.
 
 4. `curl -s -m 8 -o /dev/null -w "HTTP %{http_code}" https://pokeapi.co/api/v2/pokemon/1/`
-   - Network probe: confirm PokeAPI (the data source) is reachable.
-   - Outcome: HTTP 200 — reachable.
+   - Fetches one tiny test record from PokeAPI (the free Pokemon data website) to
+     confirm this computer can reach it, since we need to download data from there.
+   - Outcome: "HTTP 200" — the site is reachable.
 
-5. `git add .gitignore MEMORY.md AGENTS.md docs/PLAN.md`
-   - Stage the planning + security files for commit.
-   - Outcome: 4 files staged.
+### First save point (planning + security files)
+
+5. `git add .gitignore MEMORY.md AGENTS.md docs/PLAN.md` (then `git status`)
+   - Selects four files to include in the next save: the ignore-list that keeps
+     secrets out, the preferences file, the updated instructions, and the plan.
+   - Outcome: four files selected and confirmed.
 
 6. `git commit -m "Add planning docs, security requirements, gitignore, and MEMORY.md"`
-   - Record the planning/security increment to git history (local only, no push).
-   - Outcome: commit `4a3a418`, 4 files changed.
+   - Creates a saved snapshot (a "commit") of those four files in the project's
+     local history. Stays on this computer — nothing is uploaded anywhere.
+   - Outcome: snapshot `4a3a418` created, 4 files.
+
+### Building the machine-learning workspace
 
 7. `uv init --bare ml`
-   - Initialize `ml/` as a uv-managed Python project (creates `pyproject.toml`).
-   - Outcome: project initialized, CPython 3.13.11.
+   - Sets up a new folder `ml` as a Python project (creates its config file).
+   - Outcome: project created, using Python 3.13.11.
 
-8. `uv add numpy requests` (run in `ml/`)
-   - Add numpy (vectorized sim math) and requests (PokeAPI downloads); creates
-     `ml/.venv` and downloads the packages from PyPI.
-   - Outcome: installed numpy 2.5.1, requests 2.34.2 (+ deps).
+8. `uv add numpy requests` (run inside `ml`)
+   - Installs two Python add-on libraries into the project: `numpy` (fast
+     number-crunching, used by the battle simulation) and `requests` (used to
+     download Pokemon data). Downloads them from the public Python library
+     repository.
+   - Outcome: installed numpy 2.5.1 and requests 2.34.2 (plus their dependencies).
 
-9. `uv run python collect.py` (run in `ml/`)
-   - Download all 151 Gen-1 Pokemon from PokeAPI, cache raw responses under
-     `ml/data/cache/`, write cleaned table to `ml/data/pokemon.json`.
-   - Outcome: collected 151 Pokemon successfully.
+### Phase 1 — collecting the Pokemon data
 
-10. `uv run python simulate.py` (run in `ml/`)
-    - Simulate 1000 battles for each of the 11,325 Gen-1 pairs; write win-rate
-      labels to `ml/data/battle_labels.csv`. Local compute, no network.
-    - Outcome: done in 4.9s, 11,325 rows.
+9. `uv run python collect.py` (run inside `ml`)
+   - Runs the collection script: downloads all 151 original (Generation 1)
+     Pokemon from PokeAPI, saves a copy of each raw download so we don't have to
+     re-fetch, and writes a tidy table of their stats and types to
+     `ml/data/pokemon.json`.
+   - Outcome: all 151 Pokemon collected successfully.
 
-11. `uv run python check_sim.py` (run in `ml/`)
-    - Sanity-check the labels: print known matchups + aggregate stats.
-    - Outcome: matchups validated; ~93% decisive, mean lower-id win rate ~0.40.
+### Phase 2 — simulating battles to create training data
+
+10. `uv run python simulate.py` (run inside `ml`)
+    - Runs the battle simulator: for every possible pairing of two Pokemon
+      (11,325 pairs), it plays out 1,000 quick simulated battles and records how
+      often the first Pokemon wins. This produces the data the prediction model
+      will later learn from. All done on this computer; no internet needed.
+    - Outcome: finished in 4.9 seconds, wrote 11,325 rows to
+      `ml/data/battle_labels.csv`.
+
+11. `uv run python check_sim.py` (run inside `ml`)
+    - Runs a quick reality-check on the simulation results: prints a few matchups
+      where we already know who should win (e.g. a legendary vs. the weakest
+      Pokemon) plus some summary numbers, to catch obvious mistakes.
+    - Outcome: all known matchups came out correct. About 93% of matchups have a
+      clear winner; the average win rate for the lower-numbered Pokemon is ~0.40
+      (expected, because Gen-1's strongest Pokemon have high dex numbers).
+
+### Second save point (data-collection + simulation work)
+
+12. `git status --short` (plus an ignored-files check)
+    - Looks at what has changed and confirms the large auto-generated folders
+      (the Python environment, the download cache) are correctly being left out
+      of saves.
+    - Outcome: confirmed — environment and cache folders are ignored as intended.
+
+13. `git add -A` (then `git status --short`)
+    - Selects all new and changed files for the next save (the ignore-list
+      automatically keeps out the environment and cache). Then lists exactly what
+      will be saved so it can be double-checked.
+    - Outcome: 11 files selected (scripts, data files, lockfile, docs); no secrets
+      or bulky folders included.
+
+14. `git commit -m "Phase 1-2: Gen-1 data collection and battle simulation"`
+    - Creates a saved snapshot of all the Phase 1-2 work. Local only, no upload.
+    - Outcome: snapshot `c9778c3` created, 11 files.
+
+### Phase 3 — training the prediction model
+
+15. `uv add scikit-learn` (run inside `ml`)
+    - Installs scikit-learn, the machine-learning toolkit used to train the
+      win-probability model (downloads it and its dependencies).
+    - Outcome: installed scikit-learn 1.9.0 (plus scipy, joblib, and others).
+
+16. `uv run python train.py` (run inside `ml`)
+    - Trains the prediction model: builds training data from the simulated
+      battles, trains two candidate models, tests both on a held-out 20% they
+      never saw, and saves the better one to `ml/model/`. Local compute, no
+      internet.
+    - Outcome: gradient-boosted-trees model won with ~94.8% accuracy on the
+      held-out set (vs ~91.2% for the simpler linear model); saved to `ml/model/`.
+
+17. `uv run python build_db.py` (run inside `ml`)
+    - Builds the app's lookup database: writes the 151 Pokemon and their stats
+      into a local SQLite file (`ml/data/pokemon.db`) the web app will query.
+      The file is git-ignored.
+    - Outcome: database built with 151 Pokemon.

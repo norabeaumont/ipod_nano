@@ -1,0 +1,19 @@
+{
+  "selected": "hist_gradient_boosting",
+  "test_fraction": 0.2,
+  "seed": 20260721,
+  "results": [
+    {
+      "model": "logistic_regression",
+      "accuracy": 0.9117,
+      "log_loss": 0.2272,
+      "brier": 0.0666
+    },
+    {
+      "model": "hist_gradient_boosting",
+      "accuracy": 0.9483,
+      "log_loss": 0.1162,
+      "brier": 0.0358
+    }
+  ]
+}

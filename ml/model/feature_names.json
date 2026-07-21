@@ -1,0 +1,11 @@
+[
+  "hp_diff",
+  "atk_diff",
+  "def_diff",
+  "spatk_diff",
+  "spdef_diff",
+  "speed_diff",
+  "type_mult_a_vs_b",
+  "type_mult_b_vs_a",
+  "bst_diff"
+]

@@ -127,15 +127,23 @@ also retained so the model can be trained/evaluated as probability if useful.
 
 - **Type:** binary classifier predicting P(A beats B); `predict_proba` gives the
   win probability shown in the UI. B's probability is 1 − P(A).
-- **Default:** scikit-learn (e.g. gradient-boosted trees / logistic regression —
-  final choice recorded after comparison).
+- **Chosen model:** scikit-learn `HistGradientBoostingClassifier` (gradient-boosted
+  trees), selected over `LogisticRegression` by held-out log loss. XGBoost not
+  needed — sklearn's boosted trees clearly beat the linear baseline.
 - **Split:** train/held-out split of the pair dataset; no pair leakage.
 - **Symmetry:** enforce/verify P(A vs B) ≈ 1 − P(B vs A) either by training on
   both orderings or averaging both directions at inference.
 - **Persistence:** trained model serialized to disk in `/ml` (or `/backend`);
   the feature table written to SQLite for the app to query.
-- **Accuracy:** held-out accuracy (and log loss / Brier score) recorded here
-  after training. — _TBD, fill in after Phase 3._
+- **Accuracy (held-out 20%, seed 20260721, both orderings per pair):**
+  - `HistGradientBoostingClassifier` (**selected**): accuracy **0.9483**,
+    log loss **0.1162**, Brier **0.0358**.
+  - `LogisticRegression` (baseline): accuracy 0.9117, log loss 0.2272,
+    Brier 0.0666.
+  - Train/test rows: 18,120 / 4,530 (each of the 11,325 pairs expanded to both
+    orderings; both orderings of a pair kept in the same split — no leakage).
+  - Artifacts: `ml/model/model.joblib`, `ml/model/feature_names.json`,
+    `ml/model/metrics.json`.
 
 ## Runtime data store
 
