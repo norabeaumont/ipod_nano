@@ -3,7 +3,10 @@ name = "ml"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "google-auth>=2.56.0",
+    "gspread>=6.2.1",
     "numpy>=2.5.1",
+    "python-dotenv>=1.2.2",
     "requests>=2.34.2",
     "scikit-learn>=1.9.0",
 ]

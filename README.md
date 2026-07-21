@@ -67,6 +67,8 @@ pipeline from scratch:
 - The model predicts from simulated battles, not real competitive data. It is
   for fun, not accuracy. See `docs/PLAN.md` for how battles are simulated and the
   held-out accuracy (~0.95).
-- The Google Sheets feature-review export (see `docs/PLAN.md`) is optional and
-  requires `GOOGLE_SHEETS_CREDENTIALS_PATH` pointing to a service-account key
-  stored outside the repo. It is not needed to run the app.
+- The Google Sheets feature-review export (`ml/sheets_export.py`) is optional and
+  not needed to run the app. Copy `.env.example` to `.env` and set
+  `GOOGLE_SHEETS_CREDENTIALS_PATH` (a service-account key stored OUTSIDE the repo)
+  and `GOOGLE_SHEET_ID`, then run `uv run python sheets_export.py` in `ml/`. It
+  halts cleanly if the key is missing or located inside the repo.

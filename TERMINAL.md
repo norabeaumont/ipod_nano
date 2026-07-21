@@ -227,3 +227,20 @@ are logged.
     - Confirmed both sprites now load reliably, and typing in the new search box
       filters Pokemon by name (e.g. "char" -> Charmander, Charmeleon, Charizard).
     - Outcome: both improvements verified visually.
+
+### Google Sheets export (optional)
+
+38. `uv add gspread google-auth python-dotenv` (inside `ml`)
+    - Installs the libraries for writing to Google Sheets and reading the .env
+      config file.
+    - Outcome: packages installed.
+
+39. `uv run python sheets_export.py` (inside `ml`, no credentials set)
+    - Runs the export to confirm it stops cleanly when the service-account key is
+      not configured.
+    - Outcome: halted with a clear message, exit code 2 (as intended).
+
+40. Security-guard test: temporary .env pointing the key path inside the repo
+    - Confirms the script refuses to use a key located inside the repo, then the
+      temporary test files were deleted.
+    - Outcome: refused with a clear message; temp files removed, nothing staged.

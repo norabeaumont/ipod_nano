@@ -42,6 +42,12 @@ If the env var is unset or the key is missing/unreadable, flag it clearly and
 stop. This sheet is for human feature review only — it is not the app's runtime
 data store.
 
+Implemented in `ml/sheets_export.py` (optional; not needed to run the app). It
+reads `GOOGLE_SHEETS_CREDENTIALS_PATH` and `GOOGLE_SHEET_ID` from the repo-root
+`.env` (see `.env.example`), refuses a key located inside the repo, and halts
+cleanly with a message if anything required is missing. Run with
+`uv run python sheets_export.py` in `ml/`.
+
 ### 3. Generate training labels (battle simulation)
 No real battle-outcome dataset exists, so simulate it. For every unique Gen-1
 pair, run a simplified damage-formula battle N times and record Pokemon A's win
