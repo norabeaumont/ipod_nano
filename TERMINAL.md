@@ -210,3 +210,20 @@ are logged.
 34. `git add -A && git commit -m "Phase 6: start/stop scripts and README"`
     - Saves a snapshot of the scripts and README. Local only, no upload.
     - Outcome: snapshot `1cab80b` created, 7 files.
+
+### UI review and improvements (sprite fallback + search box)
+
+35. Chrome headless + puppeteer-core screenshots (from a scratch folder)
+    - Captured screenshots of the running app to review the visuals. Found a bug:
+      one sprite intermittently failed to load and showed a broken-image icon.
+    - Outcome: identified the sprite-loading issue; UI otherwise looked good.
+
+36. `npm run build` (inside `frontend`, after the fixes)
+    - Rebuilds the web page after adding the sprite fallback and search box, to
+      check for errors and regenerate the static site.
+    - Outcome: compiled successfully, no errors.
+
+37. Re-captured screenshots after the fixes
+    - Confirmed both sprites now load reliably, and typing in the new search box
+      filters Pokemon by name (e.g. "char" -> Charmander, Charmeleon, Charizard).
+    - Outcome: both improvements verified visually.

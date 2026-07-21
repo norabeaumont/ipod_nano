@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // In dev the Next server runs on :3000 and the API on :8000. When the built site
 // is served by FastAPI it is same-origin, so the base is empty (relative /api).
@@ -27,8 +27,11 @@ const TYPE_COLORS: Record<string, string> = {
   steel: "#B7B7CE", fairy: "#D685AD",
 };
 
-const spriteUrl = (id: number) =>
+// Large official artwork first; on failure fall back to the tiny default sprite.
+const artworkUrl = (id: number) =>
   `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
+const smallSpriteUrl = (id: number) =>
+  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -44,6 +47,193 @@ function TypeBadge({ type }: { type: string }) {
 }
 
 type Phase = "idle" | "fighting" | "done";
+
+/** Pokemon image with graceful fallback: official art -> small sprite -> placeholder. */
+function Sprite({
+  id,
+  name,
+  fighting,
+}: {
+  id: number;
+  name: string;
+  fighting: boolean;
+}) {
+  const sources = useMemo(() => [artworkUrl(id), smallSpriteUrl(id)], [id]);
+  const [idx, setIdx] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setIdx(0);
+    setLoaded(false);
+  }, [id]);
+
+  const exhausted = idx >= sources.length;
+
+  return (
+    <div className="relative flex h-full w-full items-center justify-center">
+      {!loaded && !exhausted && (
+        <div className="shimmer absolute inset-4 rounded-full" aria-hidden />
+      )}
+      {!exhausted ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={`${id}-${idx}`}
+          src={sources[idx]}
+          alt={name}
+          width={192}
+          height={192}
+          loading="eager"
+          onLoad={() => setLoaded(true)}
+          onError={() => {
+            setLoaded(false);
+            setIdx((i) => i + 1);
+          }}
+          className={`h-full w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-opacity duration-300 ${
+            loaded ? "opacity-100" : "opacity-0"
+          } ${fighting ? "sprite-fighting" : "sprite-idle"}`}
+        />
+      ) : (
+        <div
+          className="flex h-28 w-28 flex-col items-center justify-center rounded-full border border-white/15 bg-white/5 text-center"
+          title={cap(name)}
+        >
+          <span className="text-3xl" aria-hidden>
+            ⚡
+          </span>
+          <span className="mt-1 px-1 text-[10px] uppercase tracking-wide text-white/60">
+            {cap(name)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Type-to-search picker: filter Pokemon by name, click or Enter to select. */
+function SearchSelect({
+  list,
+  value,
+  onChange,
+  accent,
+  label,
+}: {
+  list: Pokemon[];
+  value: number | null;
+  onChange: (id: number) => void;
+  accent: string;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [highlight, setHighlight] = useState(0);
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  const selected = value !== null ? list.find((p) => p.id === value) : undefined;
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (p) => p.name.toLowerCase().includes(q) || String(p.id) === q,
+    );
+  }, [list, query]);
+
+  // Close when clicking outside.
+  useEffect(() => {
+    function onDocClick(e: MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setQuery("");
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  const choose = (p: Pokemon) => {
+    onChange(p.id);
+    setOpen(false);
+    setQuery("");
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setOpen(true);
+      setHighlight((h) => Math.min(h + 1, filtered.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setHighlight((h) => Math.max(h - 1, 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (filtered[highlight]) choose(filtered[highlight]);
+    } else if (e.key === "Escape") {
+      setOpen(false);
+      setQuery("");
+    }
+  };
+
+  return (
+    <div ref={boxRef} className="relative w-full">
+      <input
+        type="text"
+        aria-label={label}
+        value={open ? query : selected ? cap(selected.name) : ""}
+        placeholder={
+          open ? (selected ? cap(selected.name) : "Search…") : "Search…"
+        }
+        onFocus={() => {
+          setOpen(true);
+          setQuery("");
+          setHighlight(0);
+        }}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setHighlight(0);
+        }}
+        onKeyDown={onKeyDown}
+        className="w-full cursor-text rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-white/40"
+        style={{ caretColor: accent }}
+      />
+
+      {open && (
+        <ul
+          className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-white/15 bg-slate-900/95 py-1 shadow-xl backdrop-blur"
+          role="listbox"
+        >
+          {filtered.length === 0 && (
+            <li className="px-3 py-2 text-sm text-white/50">No matches</li>
+          )}
+          {filtered.map((p, i) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                onClick={() => choose(p)}
+                onMouseEnter={() => setHighlight(i)}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
+                  i === highlight ? "bg-white/10" : ""
+                } ${p.id === value ? "font-bold" : ""}`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={smallSpriteUrl(p.id)}
+                  alt=""
+                  width={28}
+                  height={28}
+                  loading="lazy"
+                  className="h-7 w-7 shrink-0 object-contain"
+                />
+                <span className="text-white/50">#{p.id}</span>
+                <span>{cap(p.name)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function Corner({
   side,
@@ -81,17 +271,7 @@ function Corner({
 
       <div className="flex h-40 w-40 items-center justify-center sm:h-48 sm:w-48">
         {poke ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={poke.id}
-            src={spriteUrl(poke.id)}
-            alt={poke.name}
-            width={192}
-            height={192}
-            className={`h-full w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] ${
-              phase === "fighting" ? "sprite-fighting" : "sprite-idle"
-            }`}
-          />
+          <Sprite id={poke.id} name={poke.name} fighting={phase === "fighting"} />
         ) : (
           <div className="h-full w-full animate-pulse rounded-xl bg-white/5" />
         )}
@@ -105,18 +285,13 @@ function Corner({
         </div>
       </div>
 
-      <select
-        aria-label={`Choose ${side === "a" ? "red" : "blue"} corner Pokemon`}
-        value={poke?.id ?? ""}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full cursor-pointer rounded-lg border border-white/15 bg-black/30 px-3 py-2 text-sm text-white outline-none focus:border-white/40"
-      >
-        {list.map((p) => (
-          <option key={p.id} value={p.id} className="bg-slate-900">
-            #{p.id} {cap(p.name)}
-          </option>
-        ))}
-      </select>
+      <SearchSelect
+        list={list}
+        value={poke?.id ?? null}
+        onChange={onChange}
+        accent={accent}
+        label={`Search ${side === "a" ? "red" : "blue"} corner Pokemon`}
+      />
 
       {pct !== null && (
         <div className="fade-up w-full">
@@ -227,7 +402,7 @@ export default function Home() {
         </div>
       )}
 
-      <div className="grid w-full grid-cols-1 items-center gap-4 sm:grid-cols-[1fr_auto_1fr]">
+      <div className="grid w-full grid-cols-1 items-start gap-4 sm:grid-cols-[1fr_auto_1fr]">
         <Corner
           side="a"
           poke={aId !== null ? byId.get(aId) : undefined}
@@ -241,7 +416,7 @@ export default function Home() {
           isWinner={result !== null && aWins}
         />
 
-        <div className="flex items-center justify-center py-2">
+        <div className="flex items-center justify-center py-2 sm:pt-40">
           <div
             className={`grid h-16 w-16 place-items-center rounded-full border-2 border-yellow-300/70 bg-black/40 text-2xl font-black text-yellow-300 ${
               phase === "fighting" ? "vs-clash" : "vs-pulse"
