@@ -244,3 +244,7 @@ are logged.
     - Confirms the script refuses to use a key located inside the repo, then the
       temporary test files were deleted.
     - Outcome: refused with a clear message; temp files removed, nothing staged.
+
+41. `git add -A && git commit -m "Add optional Google Sheets feature-review export"`
+    - Saves a snapshot of the Sheets export work (verified no .env or key staged).
+    - Outcome: snapshot `0f4eaae` created, 7 files.
