@@ -253,3 +253,17 @@ are logged.
     - Stops the backend and frontend dev servers that were left running for the
       UI review, and re-checks the ports to confirm they are down.
     - Outcome: both stopped; ports :8000 and :3000 no longer respond.
+
+### Google Sheets export — live test (credentials configured)
+
+43. `uv run python sheets_export.py` (inside `ml`, with .env configured)
+    - Runs the export for real now that a service-account key (stored outside the
+      repo) and target sheet id are set in .env. Connects to Google and writes
+      the 151-row table to the sheet's first tab.
+    - Outcome: exported 151 Pokemon successfully (exit code 0).
+
+44. Read-back verification (small inline script)
+    - Reads the header + first two rows back from the sheet to confirm the write
+      landed. Read-only.
+    - Outcome: header + bulbasaur + ivysaur returned; 152 rows total (1 header +
+      151 Pokemon). Round-trip verified.
