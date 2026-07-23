@@ -285,3 +285,8 @@ are logged.
       full page including the new explainer.
     - Outcome: verified - pipeline steps, the 9 per-matchup numbers, the
       probability math, and the model card all render correctly.
+
+48. Headless-browser captures saved into the repo (screenshots/)
+    - Captured the live homepage and an example result page (Alakazam vs Machamp)
+      from localhost:3000 and saved them under screenshots/.
+    - Outcome: screenshots/homepage.png and screenshots/prediction-result.png.
