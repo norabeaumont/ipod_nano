@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import db
-from predictor import predict_win_prob
+from predictor import predict_explained
 
 app = FastAPI(title="Pokemon Battle Predictor")
 
@@ -53,11 +53,17 @@ def api_predict(req: PredictRequest) -> dict:
     if a["id"] == b["id"]:
         raise HTTPException(status_code=400, detail="Pick two different Pokemon")
 
-    p_a = predict_win_prob(a, b)
+    detail = predict_explained(a, b)
+    p_a = detail["win_probability_a"]
     p_b = 1.0 - p_a
     return {
         "a": {"id": a["id"], "name": a["name"], "win_probability": round(p_a, 4)},
         "b": {"id": b["id"], "name": b["name"], "win_probability": round(p_b, 4)},
+        "explain": {
+            "features": detail["features"],
+            "math": detail["math"],
+            "model": detail["model"],
+        },
     }
 
 

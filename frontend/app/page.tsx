@@ -17,7 +17,35 @@ type Pokemon = {
 };
 
 type Side = { id: number; name: string; win_probability: number };
-type Prediction = { a: Side; b: Side };
+
+type Feature = {
+  name: string;
+  label: string;
+  kind: "stat" | "type";
+  a?: number;
+  b?: number;
+  value: number;
+};
+type Explain = {
+  features: Feature[];
+  math: {
+    model_raw_a_vs_b: number;
+    model_raw_b_beats_a: number;
+    symmetric_average: number;
+  };
+  model: {
+    library: string;
+    library_version: string;
+    estimator: string;
+    method: string;
+    held_out_accuracy: number;
+    pokemon_count: number;
+    training_pairs: number;
+    sims_per_pair: number;
+    simulated_battles: number;
+  };
+};
+type Prediction = { a: Side; b: Side; explain: Explain };
 
 const TYPE_COLORS: Record<string, string> = {
   normal: "#A8A77A", fire: "#EE8130", water: "#6390F0", electric: "#F7D02C",
@@ -320,6 +348,207 @@ function Corner({
   );
 }
 
+const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
+
+function typeNote(mult: number): string {
+  if (mult === 0) return "no effect (0×)";
+  if (mult >= 4) return "doubly super-effective (4×)";
+  if (mult >= 2) return "super-effective (2×)";
+  if (mult <= 0.25) return "barely effective (0.25×)";
+  if (mult < 1) return "not very effective (0.5×)";
+  return "normal damage (1×)";
+}
+
+/** Colored chip showing which Pokemon a stat difference favors. */
+function FavorChip({
+  value,
+  aName,
+  bName,
+}: {
+  value: number;
+  aName: string;
+  bName: string;
+}) {
+  if (value === 0) {
+    return (
+      <span className="rounded-md bg-white/10 px-2 py-0.5 text-xs text-white/70">
+        even
+      </span>
+    );
+  }
+  const favorsA = value > 0;
+  return (
+    <span
+      className="rounded-md px-2 py-0.5 text-xs font-semibold"
+      style={{
+        backgroundColor: favorsA ? "rgba(239,68,68,0.18)" : "rgba(59,130,246,0.18)",
+        color: favorsA ? "#fca5a5" : "#93c5fd",
+      }}
+    >
+      {value > 0 ? `+${value}` : value} · {favorsA ? aName : bName}
+    </span>
+  );
+}
+
+/** "How this prediction was made" — the pipeline, the 9 inputs, and the math. */
+function Explainer({
+  explain,
+  aName,
+  bName,
+}: {
+  explain: Explain;
+  aName: string;
+  bName: string;
+}) {
+  const { features, math, model } = explain;
+  const stats = features.filter((f) => f.kind === "stat");
+  const types = features.filter((f) => f.kind === "type");
+  const typeA = types.find((t) => t.name === "type_mult_a_vs_b")?.value ?? 1;
+  const typeB = types.find((t) => t.name === "type_mult_b_vs_a")?.value ?? 1;
+
+  const steps = [
+    {
+      n: 1,
+      title: "Collect the data",
+      body: `Pull all ${model.pokemon_count} Gen-1 Pokemon and their stats from PokeAPI.`,
+      tag: "collect.py · requests",
+    },
+    {
+      n: 2,
+      title: "Simulate battles",
+      body: `Play ${model.sims_per_pair.toLocaleString()} quick battles for every pair (${model.simulated_battles.toLocaleString()} battles total) to learn who tends to win.`,
+      tag: "simulate.py · numpy",
+    },
+    {
+      n: 3,
+      title: "Train the model",
+      body: `Feed those results to a machine-learning model so it learns the patterns.`,
+      tag: `train.py · ${model.library}`,
+    },
+    {
+      n: 4,
+      title: "Predict this matchup",
+      body: `Build the 9 numbers below for your two Pokemon and ask the trained model.`,
+      tag: "predictor.py",
+    },
+  ];
+
+  return (
+    <section className="fade-up mt-10 w-full rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+      <h2 className="text-center text-xl font-black tracking-tight">
+        How this prediction was made
+      </h2>
+      <p className="mx-auto mt-1 max-w-xl text-center text-sm text-white/55">
+        No magic — the model learned from millions of simulated battles, then
+        scored this matchup on 9 simple numbers.
+      </p>
+
+      {/* Pipeline */}
+      <ol className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {steps.map((s) => (
+          <li
+            key={s.n}
+            className="rounded-xl border border-white/10 bg-black/20 p-4"
+          >
+            <div className="flex items-center gap-2">
+              <span className="grid h-6 w-6 place-items-center rounded-full bg-yellow-300/90 text-sm font-black text-black">
+                {s.n}
+              </span>
+              <span className="font-bold">{s.title}</span>
+            </div>
+            <p className="mt-2 text-sm text-white/65">{s.body}</p>
+            <code className="mt-2 block text-[11px] text-white/40">{s.tag}</code>
+          </li>
+        ))}
+      </ol>
+
+      {/* The 9 inputs */}
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-3 font-bold">
+            The 9 numbers for this matchup{" "}
+            <span className="font-normal text-white/45">
+              (what the model looked at)
+            </span>
+          </h3>
+          <ul className="space-y-1.5">
+            {stats.map((f) => (
+              <li
+                key={f.name}
+                className="flex items-center justify-between gap-3 rounded-lg bg-black/20 px-3 py-2"
+              >
+                <div>
+                  <div className="text-sm">{f.label}</div>
+                  <div className="text-xs text-white/45">
+                    {cap(aName)} {f.a} vs {cap(bName)} {f.b}
+                  </div>
+                </div>
+                <FavorChip value={f.value} aName={cap(aName)} bName={cap(bName)} />
+              </li>
+            ))}
+            <li className="rounded-lg bg-black/20 px-3 py-2">
+              <div className="text-sm">Type matchup</div>
+              <div className="mt-1 text-xs text-white/60">
+                <span className="text-red-300">{cap(aName)}</span>&apos;s best hit:{" "}
+                {typeNote(typeA)}
+                <br />
+                <span className="text-blue-300">{cap(bName)}</span>&apos;s best hit:{" "}
+                {typeNote(typeB)}
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        {/* The math */}
+        <div>
+          <h3 className="mb-3 font-bold">Turning those into a percentage</h3>
+          <ol className="space-y-2 text-sm">
+            <li className="rounded-lg bg-black/20 px-3 py-2">
+              The model reads all 9 numbers at once —{" "}
+              <code className="break-all text-white/70">
+                {model.estimator}.{model.method}()
+              </code>{" "}
+              from {model.library}.
+            </li>
+            <li className="rounded-lg bg-black/20 px-3 py-2">
+              Run it one way ({cap(aName)} vs {cap(bName)}) →{" "}
+              <b>{cap(aName)} wins {pct(math.model_raw_a_vs_b)}</b>.
+            </li>
+            <li className="rounded-lg bg-black/20 px-3 py-2">
+              Run it the other way ({cap(bName)} vs {cap(aName)}) →{" "}
+              <b>{cap(bName)} wins {pct(math.model_raw_b_beats_a)}</b>.
+            </li>
+            <li className="rounded-lg border border-yellow-300/30 bg-yellow-300/10 px-3 py-2">
+              Average the two so they add up to 100% →{" "}
+              <b className="text-yellow-200">
+                {cap(aName)} wins {pct(math.symmetric_average)}
+              </b>
+              .
+            </li>
+          </ol>
+        </div>
+      </div>
+
+      {/* Model card */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs">
+        {[
+          `${model.library} ${model.library_version}`,
+          model.estimator,
+          `${pct(model.held_out_accuracy)} accurate on held-out battles`,
+          `trained on ${model.simulated_battles.toLocaleString()} simulated battles`,
+        ].map((chip) => (
+          <span
+            key={chip}
+            className="rounded-full border border-white/15 bg-black/30 px-3 py-1 text-white/70"
+          >
+            {chip}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function Home() {
   const [list, setList] = useState<Pokemon[]>([]);
   const [aId, setAId] = useState<number | null>(null);
@@ -462,6 +691,14 @@ export default function Home() {
           </span>{" "}
           win chance.
         </p>
+      )}
+
+      {result && (
+        <Explainer
+          explain={result.explain}
+          aName={result.a.name}
+          bName={result.b.name}
+        />
       )}
 
       <footer className="mt-auto pt-10 text-center text-xs text-white/40">

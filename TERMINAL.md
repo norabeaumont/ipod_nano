@@ -267,3 +267,21 @@ are logged.
       landed. Read-only.
     - Outcome: header + bulbasaur + ivysaur returned; 152 rows total (1 header +
       151 Pokemon). Round-trip verified.
+
+45. Sheet-vs-localhost data check (inline script)
+    - Compares all 151 Pokemon across 10 shared fields between the Google Sheet
+      and the app's SQLite database. Read-only.
+    - Outcome: 0 mismatches - the app's data matches the Sheet exactly.
+
+### Prediction explainer ("how this prediction was made")
+
+46. `npm run build` (inside `frontend`, after adding the explainer)
+    - Rebuilds the web page after adding the backend explanation and the
+      frontend "How this prediction was made" panel.
+    - Outcome: compiled successfully, no errors.
+
+47. Headless-browser capture (Bulbasaur vs Charmander)
+    - Drives the app to predict a type-advantaged matchup and screenshots the
+      full page including the new explainer.
+    - Outcome: verified - pipeline steps, the 9 per-matchup numbers, the
+      probability math, and the model card all render correctly.
