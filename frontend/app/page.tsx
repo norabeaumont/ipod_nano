@@ -677,6 +677,12 @@ function Methodology({ model }: { model: ModelInfo }) {
         How the training data was partitioned, what was compared, and why{" "}
         {model.estimator} was the estimator that shipped.
       </p>
+      <p className="mx-auto mt-4 max-w-2xl rounded-lg border border-white/10 bg-black/20 px-4 py-2.5 text-center text-xs leading-relaxed text-white/50">
+        <span className="font-medium text-white/70">In plain terms:</span> a fifth
+        of the matchups were held back so the model never saw them, two different
+        models were scored on that unseen set, and the better-calibrated one
+        shipped. Everything below is written for a technical reader.
+      </p>
 
       {/* Protocol */}
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -697,6 +703,13 @@ function Methodology({ model }: { model: ModelInfo }) {
             This is the critical control: a random row-level split would place
             A-vs-B in train and B-vs-A in test. Those are the same matchup with a
             flipped label, so the test score would be inflated by leakage.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-white/45">
+            Caveat: every figure here comes from a{" "}
+            <b className="text-white/60">single held-out split</b> — not
+            cross-validated. They are one draw from the distribution over splits.
+            At {(ev.train_rows + ev.test_rows).toLocaleString()} rows the
+            split-to-split variance is likely small, but it is not quantified.
           </p>
         </div>
 
@@ -807,16 +820,27 @@ function Methodology({ model }: { model: ModelInfo }) {
           </div>
           <p className="mt-2 text-xs leading-relaxed text-white/60">
             The regularised linear baseline (
-            <code className="text-white/70">LogisticRegression</code> on
-            standardised features) assumes the log-odds are additive in each
-            differential. Battle outcomes are not: a speed advantage only pays off
-            conditional on the type multiplier, and stat gaps saturate once one
-            side can already win in a single hit.
+            <code className="text-white/70">LogisticRegression</code> fitted on{" "}
+            <code className="text-white/70">StandardScaler</code>-normalised
+            features, as a <code className="text-white/70">Pipeline</code>)
+            assumes the log-odds are additive in each differential. The boosted
+            trees fit the held-out set materially better, so that additivity
+            assumption plausibly fails here.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-white/45">
+            <b className="text-white/60">Why it fails is interpretation, not
+            measurement.</b>{" "}
+            This page reports no feature attribution, so treat what follows as a
+            hypothesis: a speed advantage may only pay off conditional on the type
+            multiplier, and stat gaps may saturate once one side can already win
+            in a single hit. Confirming that would need permutation importance or
+            partial-dependence plots, which are not computed here.
           </p>
           <p className="mt-2 text-xs leading-relaxed text-white/60">
-            {model.estimator} captures those interactions and thresholds natively
-            via histogram-binned split finding, needs no feature scaling, and
-            trains in seconds at this row count.
+            What is not in doubt is the capability gap: {model.estimator} can
+            represent interactions and threshold effects of that kind natively via
+            histogram-binned split finding, needs no feature scaling, and trains
+            in seconds at this row count.
             {best && baseline && (
               <>
                 {" "}
