@@ -37,3 +37,6 @@ scripts/*.log
 *.swp
 .vscode/
 .idea/
+
+# Notebook exports (may embed Sheet IDs / URLs) — keep local only
+docs/*.pdf

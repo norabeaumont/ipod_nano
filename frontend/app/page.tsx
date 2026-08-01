@@ -482,7 +482,7 @@ function Explainer({
     {
       n: 2,
       title: "Label generation",
-      body: `Monte Carlo simulation over the complete pairwise design: ${model.sims_per_pair.toLocaleString()} stochastic battles for each of the ${model.training_pairs.toLocaleString()} unordered pairs (${model.simulated_battles.toLocaleString()} total). The empirical win rate is thresholded at 0.5 into a binary target.`,
+      body: `Simulate ${model.sims_per_pair.toLocaleString()} stochastic battles for each of the 11,325 unordered pairs; threshold the empirical win rate at 0.5 into a binary target.`,
       tag: "simulate.py · numpy",
     },
     {
@@ -678,10 +678,7 @@ function Methodology({ model }: { model: ModelInfo }) {
         {model.estimator} was the estimator that shipped.
       </p>
       <p className="mx-auto mt-4 max-w-2xl rounded-lg border border-white/10 bg-black/20 px-4 py-2.5 text-center text-xs leading-relaxed text-white/50">
-        <span className="font-medium text-white/70">In plain terms:</span> a fifth
-        of the matchups were held back so the model never saw them, two different
-        models were scored on that unseen set, and the better-calibrated one
-        shipped. Everything below is written for a technical reader.
+        <span className="font-medium text-white/70">Summary:</span> An 80/20 group shuffle split held both directions of every matchup together, preventing leakage. Two classification model candidates — Logistic Regression and HistGradientBoostingClassifier — were trained on the larger portion, tested against the held-out 20%, then judged by the strength of their calibration (via log loss and Brier score). The latter, posting lower log loss and Brier score, shipped.
       </p>
 
       {/* Protocol */}
@@ -689,15 +686,8 @@ function Methodology({ model }: { model: ModelInfo }) {
         <div className="rounded-xl border border-white/10 bg-black/20 p-4">
           <div className="text-sm font-semibold">Partitioning strategy</div>
           <p className="mt-2 text-xs leading-relaxed text-white/60">
-            A <b className="text-white/80">grouped holdout</b> split on the
-            unordered pair, with{" "}
-            <code className="text-white/70">
-              {Math.round(ev.test_fraction * 100)}%
-            </code>{" "}
-            of pairs held out under a fixed seed (
-            <code className="text-white/70">{ev.seed}</code>) for reproducibility.
-            The split is applied <i>before</i> augmentation, so both orderings of a
-            given pair always land in the same fold.
+            A <b className="text-white/80"> GroupShuffleSplit </b> is applied on the unordered pair, holding out 20% of pairs under a fixed seed (
+            <code className="text-white/70">{ev.seed}</code>) for reproducibility. Grouping by pair — rather than a plain random row split — guarantees a pair's two rows are never separated: the split is decided on the original 11,325 pairs, before augmentation expands each one into its forward and mirrored direction, so both always land in the same fold.
           </p>
           <p className="mt-2 text-xs leading-relaxed text-white/60">
             This is the critical control: a random row-level split would place
@@ -707,9 +697,7 @@ function Methodology({ model }: { model: ModelInfo }) {
           <p className="mt-2 text-xs leading-relaxed text-white/45">
             Caveat: every figure here comes from a{" "}
             <b className="text-white/60">single held-out split</b> — not
-            cross-validated. They are one draw from the distribution over splits.
-            At {(ev.train_rows + ev.test_rows).toLocaleString()} rows the
-            split-to-split variance is likely small, but it is not quantified.
+            cross-validated. A different seed would plausibly shift accuracy, log loss, and Brier score by a small amount. At {(ev.train_rows + ev.test_rows).toLocaleString()} rows, that split-to-split variance is likely modest, but it hasn't been measured — doing so would mean re-running the split under several seeds, or switching to k-fold cross-validation, and reporting the resulting spread rather than a single point estimate.
           </p>
         </div>
 
@@ -869,7 +857,6 @@ function Methodology({ model }: { model: ModelInfo }) {
           `${model.library} ${model.library_version}`,
           model.estimator,
           `${model.n_features} engineered features`,
-          `${pct(model.held_out_accuracy)} held-out accuracy`,
           `${model.simulated_battles.toLocaleString()} simulated battles`,
         ].map((chip) => (
           <span
