@@ -1,8 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --background: #0b1020;
-  --foreground: #f5f7ff;
+  /* Neutral palette centred on dusty blue #56789B. */
+  --dusty: #56789b;
+  --dusty-light: #8aa6c0;
+  --dusty-pale: #b9cad9;
+  --dusty-dark: #3c566f;
+  --dusty-deep: #24384b;
+
+  /* Steel grey: the neutral half of the two-colour scheme. Same value range as
+     the dusty blue but near-zero chroma, so the two sides read as a matched
+     pair rather than as team colours. */
+  --steel: #7e868f;
+  --steel-light: #aab2ba;
+  --steel-pale: #ced4d9;
+
+  --background: #10161c;
+  --foreground: #e8edf2;
 }
 
 @theme inline {
@@ -15,10 +29,10 @@
 body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
-  /* Arena backdrop: committed dark look regardless of system theme. */
+  /* Committed dark look regardless of system theme. */
   background:
-    radial-gradient(1200px 600px at 50% -10%, #1b2550 0%, transparent 60%),
-    radial-gradient(900px 500px at 50% 110%, #2a0f3a 0%, transparent 55%),
+    radial-gradient(1200px 600px at 50% -10%, #1e2c3a 0%, transparent 60%),
+    radial-gradient(900px 500px at 50% 110%, #1a222b 0%, transparent 55%),
     var(--background);
   background-attachment: fixed;
 }
@@ -44,8 +58,8 @@ body {
   50% { transform: scale(1.4) rotate(8deg); }
 }
 @keyframes winnerGlow {
-  0%, 100% { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.6), 0 0 30px rgba(250, 204, 21, 0.35); }
-  50% { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.9), 0 0 55px rgba(250, 204, 21, 0.6); }
+  0%, 100% { box-shadow: 0 0 0 1px rgba(185, 202, 217, 0.45), 0 0 26px rgba(138, 166, 192, 0.25); }
+  50% { box-shadow: 0 0 0 1px rgba(185, 202, 217, 0.75), 0 0 48px rgba(138, 166, 192, 0.45); }
 }
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(12px); }
@@ -62,8 +76,8 @@ body {
 /* Probability bar fills animate their width. */
 .prob-fill { transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
 
-.corner-a { background: linear-gradient(160deg, rgba(239,68,68,0.16), rgba(239,68,68,0.04)); }
-.corner-b { background: linear-gradient(160deg, rgba(59,130,246,0.16), rgba(59,130,246,0.04)); }
+.corner-a { background: linear-gradient(160deg, rgba(126, 134, 143, 0.14), rgba(126, 134, 143, 0.03)); }
+.corner-b { background: linear-gradient(160deg, rgba(86, 120, 155, 0.16), rgba(86, 120, 155, 0.03)); }
 
 /* Loading shimmer for sprites that haven't loaded yet. */
 @keyframes shimmer {

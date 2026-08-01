@@ -27,13 +27,17 @@ METRICS_PATH = ML_DIR / "model" / "metrics.json"
 
 # Reuse the training-time feature builder (ml/features.py -> ml/typechart.py).
 sys.path.insert(0, str(ML_DIR))
-from features import feature_vector  # noqa: E402
+from features import FEATURE_NAMES, feature_vector  # noqa: E402
 from typechart import best_attacker_multiplier  # noqa: E402
 
 # Fixed project facts about the training data (see docs/PLAN.md).
 POKEMON_COUNT = 151
 TRAINING_PAIRS = 11325
 SIMS_PER_PAIR = 1000
+
+# Fallbacks mirroring ml/train.py, used only if metrics.json is missing.
+TEST_FRACTION = 0.2
+SEED = 20260721
 
 _model = None
 
@@ -65,13 +69,26 @@ def predict_win_prob(a: dict, b: dict) -> float:
 
 
 def model_info() -> dict:
-    """Static info about the model + library used (for the UI's model card)."""
+    """Static info about the model + library used (for the UI's model card).
+
+    Includes the evaluation protocol and the full candidate bake-off from
+    ml/train.py so the UI can document how the estimator was selected rather
+    than just naming it.
+    """
     metrics = json.loads(METRICS_PATH.read_text()) if METRICS_PATH.exists() else {}
     selected = metrics.get("selected", "model")
+    results = metrics.get("results", [])
     acc = None
-    for r in metrics.get("results", []):
+    for r in results:
         if r.get("model") == selected:
             acc = r.get("accuracy")
+
+    # Split is done at the pair level, then each pair is expanded into both
+    # orderings (A vs B and B vs A), so row counts are 2x the pair counts.
+    test_fraction = metrics.get("test_fraction", TEST_FRACTION)
+    test_pairs = int(TRAINING_PAIRS * test_fraction)
+    train_pairs = TRAINING_PAIRS - test_pairs
+
     return {
         "library": "scikit-learn",
         "library_version": sklearn.__version__,
@@ -82,6 +99,22 @@ def model_info() -> dict:
         "training_pairs": TRAINING_PAIRS,
         "sims_per_pair": SIMS_PER_PAIR,
         "simulated_battles": TRAINING_PAIRS * SIMS_PER_PAIR,
+        "n_features": len(FEATURE_NAMES),
+        "feature_names": FEATURE_NAMES,
+        "evaluation": {
+            "scheme": "grouped holdout",
+            "group_key": "unordered pair",
+            "test_fraction": test_fraction,
+            "seed": metrics.get("seed", SEED),
+            "train_pairs": train_pairs,
+            "test_pairs": test_pairs,
+            "train_rows": train_pairs * 2,
+            "test_rows": test_pairs * 2,
+            "augmentation": "both orderings per pair, label flipped",
+            "selection_metric": "log_loss",
+            "selected": selected,
+        },
+        "candidates": results,
     }
 
 

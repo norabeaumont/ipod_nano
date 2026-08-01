@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import db
-from predictor import predict_explained
+from predictor import model_info, predict_explained
 
 app = FastAPI(title="Pokemon Battle Predictor")
 
@@ -40,6 +40,16 @@ class PredictRequest(BaseModel):
 @app.get("/api/pokemon")
 def api_pokemon() -> list[dict]:
     return db.list_pokemon()
+
+
+@app.get("/api/model")
+def api_model() -> dict:
+    """Static model card: estimator, features, validation protocol, bake-off.
+
+    Matchup-independent, so the UI can show the methodology before any
+    prediction has been made.
+    """
+    return model_info()
 
 
 @app.post("/api/predict")
