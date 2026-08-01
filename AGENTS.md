@@ -80,6 +80,12 @@ into a working FastAPI + Next.js app.
 - This repo is public — treat any accidental commit of the key as **immediately
   compromised** and flag it (so it can be revoked/rotated) rather than just
   deleting the file in a later commit.
+- **Never commit notebook exports** (`docs/*.pdf`, exported `.html`). A Colab
+  export embeds the `SHEET_ID` literal from the notebook source, and that sheet
+  is readable without auth — publishing the ID in a public repo makes its
+  contents world-readable. Gitignored; keep exports local. Deleting such a file
+  in a later commit does **not** remove it: the blob stays in history and needs
+  the commits rewritten.
 
 ## Coding standards
 1. Use current, idiomatic versions of libraries as of today. This applies to
@@ -101,3 +107,24 @@ All planning and execution docs live in `docs/`. Read `docs/PLAN.md` before
 starting any work. docs/PLAN.md must record: the battle simulation
 assumptions, the final feature list, the model choice and why, and model
 accuracy on a held-out set.
+
+Also read `MEMORY.md` (how the user wants work done) before starting. It
+requires logging every terminal command run in this repo to `TERMINAL.md`, with
+a plain-language description and outcome for each — update it in the same
+commit as the work, not afterwards.
+
+Update `docs/PLAN.md` in the same commit as any change to: the API surface, the
+data pipeline, the model or its metrics, the branch structure, or the security
+rules. The plan is the source of truth; a commit that changes those without
+updating it is incomplete.
+
+## Claims about the pipeline must match the shipped code
+The site publishes a methodology section. Anything asserted there is checkable
+against `ml/` and `backend/`, so precision matters more than fluency:
+- Do not name a library class the code does not call (the split is a grouped
+  holdout, but it is **not** `GroupShuffleSplit` — see docs/PLAN.md).
+- An exploratory Colab notebook exists with different seeds, different
+  preprocessing and different metrics. It is not the shipped model; never quote
+  its numbers on the site.
+- Distinguish measured results from interpretation. Claims about *why* the model
+  behaves as it does need feature attribution to back them, or explicit hedging.

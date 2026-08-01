@@ -290,3 +290,125 @@ are logged.
     - Captured the live homepage and an example result page (Alakazam vs Machamp)
       from localhost:3000 and saved them under screenshots/.
     - Outcome: screenshots/homepage.png and screenshots/prediction-result.png.
+
+## 2026-08-01
+
+Note: entries 49 onward were written at the end of the session rather than as
+each command ran, which is a departure from the rule in MEMORY.md. Logged here
+in order for completeness.
+
+### Starting the app
+
+49. `ls`/`find` around `~/vibe_engineering/projetpika`
+    - Looked around the project folder to see how it is laid out. Read-only.
+    - Outcome: found frontend/, backend/, ml/, scripts/, docs/, screenshots/.
+
+50. `scripts/start.sh`
+    - Starts the two servers the site needs: the Python backend on port 8000 and
+      the web front end on port 3000. Leaves both running in the background.
+    - Outcome: both started; logs in scripts/backend.log and scripts/frontend.log.
+
+51. `curl` checks against `localhost:3000`, `/api/pokemon`, `/api/predict`
+    - Asks each part of the running site for a response, to confirm it is alive
+      and returning real data. Read-only.
+    - Outcome: page returned 200; roster returned all 151 Pokemon; Charizard vs
+      Blastoise predicted Blastoise 99.4%.
+
+52. `open http://localhost:3000`
+    - Opens the running site in the default web browser so it can be looked at.
+    - Outcome: opened.
+
+### Methodology section and two-colour theme
+
+53. `npx tsc --noEmit` (run repeatedly through the work)
+    - Checks the front-end code for type errors without producing any build
+      output. Read-only.
+    - Outcome: clean every time.
+
+54. `npx eslint app`
+    - Checks the front-end code for style and correctness problems. Read-only.
+    - Outcome: one pre-existing error in the Sprite component (setState inside an
+      effect). Two further errors were briefly introduced by unescaped
+      apostrophes and later fixed.
+
+55. `scripts/stop.sh` then `scripts/start.sh`
+    - Stops and restarts both servers, needed because the Python backend had
+      changed and only picks up new code on restart.
+    - Outcome: restarted cleanly.
+
+56. `curl http://localhost:8000/api/model`
+    - Asks the backend for the new model-information endpoint, to confirm it
+      returns the real training figures. Read-only.
+    - Outcome: returned estimator, feature names, split protocol and both
+      candidate models' scores, all read from ml/model/metrics.json.
+
+57. Headless Chrome screenshot (`--headless --screenshot`)
+    - Loads the site invisibly in the background using the copy of Chrome already
+      installed and saves a picture of the page. Read-only.
+    - Outcome: captured the redesigned page.
+
+58. `npm install puppeteer-core` in a scratch folder, then `node shot.js`
+    - Installs a small library that can click buttons in the background copy of
+      Chrome, then runs a script that predicts a battle, opens the methodology
+      panel and screenshots each state. Installed outside this repo so nothing is
+      added to the project. Read-only with respect to the repo.
+    - Outcome: captured collapsed, result and expanded views; no console errors;
+      confirmed the disclosure button reports the correct accessibility state.
+
+### Reading the Colab notebook export
+
+59. `python3 -m venv` + `pip install pypdf` in a scratch folder
+    - Creates a throwaway Python setup outside the repo and installs a library
+      that can read text out of PDF files, so the notebook export could be read.
+    - Outcome: pypdf 6.14.2 installed; no change to the project's own Python
+      environment.
+
+60. Text extraction from `docs/Pokémon Battle Predictor - Colab.pdf`
+    - Reads the notebook's text so its method could be compared with the shipped
+      code. Read-only.
+    - Outcome: extracted all 7 pages. Revealed the notebook uses seed 42, no
+      feature scaling, sklearn's GroupShuffleSplit and a pure-Python simulator —
+      a different implementation from ml/, with different metrics. Recorded in
+      docs/PLAN.md.
+
+### Google Sheet access check
+
+61. `curl` of the Sheet's CSV export URL, with no credentials
+    - Tries to download the Google Sheet as a spreadsheet file without logging
+      in, to find out whether anyone on the internet can read it. Read-only.
+    - Outcome: HTTP 200 with the data — the sheet is readable by anyone holding
+      its ID. Prompted removing the notebook PDF from the repo.
+
+### Version control
+
+62. `git checkout -b`, `git add`, `git commit` (several rounds)
+    - Creates a branch and saves the work to it in stages.
+    - Outcome: branch later renamed `gen1`; four commits.
+
+63. `git branch -m theme-and-methodology-panel gen1`
+    - Renames the working branch to `gen1`.
+    - Outcome: renamed.
+
+64. `git checkout main` + `git merge --ff-only gen1` + `git checkout -b gen2`
+    - Moves the finished Gen-1 work onto the main line, then starts a new branch
+      for Gen-2 development.
+    - Outcome: main fast-forwarded (no merge commit); gen2 created.
+
+65. `git tag backup-before-pdf-strip`
+    - Bookmarks the current state so the next step can be undone if needed.
+    - Outcome: tag created.
+
+66. `git checkout -B pdfstrip <commit>` + `git cherry-pick` + `git rm --cached`
+    + `git commit --amend` + `git branch -f`
+    - Rebuilds the last two saved states without the notebook PDF in them, so the
+      Google Sheet ID is not stored in the project's history, then points all
+      three branches at the rebuilt versions. Rewrites history.
+    - Outcome: PDF gone from every branch; the PDF itself still on disk and now
+      ignored; code identical apart from the .gitignore addition. Confirmed the
+      PDF had never been pushed, so the ID was never publicly exposed.
+
+67. Verification greps (`git ls-tree`, `git rev-list --objects`, `git grep`)
+    - Searches the whole project history for the PDF and for the Sheet ID, to
+      confirm both are gone. Read-only.
+    - Outcome: no matches on any branch. Old copy remains only under the backup
+      tag, which is local and unpushed.

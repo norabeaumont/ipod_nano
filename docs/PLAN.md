@@ -15,6 +15,7 @@ No accounts, no live move-by-move battle. Next.js frontend, FastAPI backend
 - **Roster scope:** Generation 1 only — the 151 Pokemon (National Dex #1–151).
   This gives 151 choose 2 = 11,325 unique ordered-agnostic pairs to simulate.
   Chosen for fast iteration; expandable to later generations without rework.
+  **Superseded on the `gen2` branch** — see Branches below.
 - **Simulation fidelity:** simple + fast. Damage is a function of stats and type
   effectiveness with the random variance real battles have (crit + damage roll).
   No abilities, no status conditions, no per-move selection modeled.
@@ -25,6 +26,19 @@ No accounts, no live move-by-move battle. Next.js frontend, FastAPI backend
   meaningfully beats sklearn on the held-out set (documented below if adopted).
 - **Testing:** manual only for MVP.
 - **Packaging:** no Docker. Backend in a `uv`-managed venv; frontend `npm run dev`.
+
+## Branches
+
+- **`main`** — trunk. Currently the completed Gen-1 app.
+- **`gen1`** — marker pinned to the finished Gen-1 build, so that exact version
+  stays checkout-able after later work moves on. Do not advance it.
+- **`gen2`** — Gen-2 development (roster to 251 species → 31,375 pairs).
+
+When extending the roster, note that the frontend reads every count from
+`GET /api/model` (`training_pairs`, `pokemon_count`, `sims_per_pair`). Do not
+hardcode roster numbers into the UI copy — a literal `11,325` on a Gen-2 page
+would silently report Gen-1 figures. `POKEMON_COUNT` and `TRAINING_PAIRS` in
+`backend/predictor.py` are the constants to update.
 
 ## Data pipeline
 
@@ -150,6 +164,44 @@ also retained so the model can be trained/evaluated as probability if useful.
     orderings; both orderings of a pair kept in the same split — no leakage).
   - Artifacts: `ml/model/model.joblib`, `ml/model/feature_names.json`,
     `ml/model/metrics.json`.
+  - **Caveat (stated in the UI too):** these are single-holdout numbers, not
+    cross-validated — one draw from the distribution over splits. Quantifying
+    the spread would mean repeating the split under several seeds or moving to
+    k-fold. Not done; the figures are point estimates.
+  - **Baseline detail:** `LogisticRegression` is fitted inside a
+    `make_pipeline(StandardScaler(), ...)`, so the linear baseline *is* trained
+    on standardised features. `HistGradientBoostingClassifier` needs no scaling
+    and is fitted on the raw vector.
+  - **The split is hand-rolled**, not `sklearn.model_selection.GroupShuffleSplit`:
+    `build_split()` shuffles pair indices with `np.random.default_rng(SEED)` and
+    slices the first `TEST_FRACTION`. It is a grouped holdout in behaviour —
+    grouping on the unordered pair — but do not describe it by that class name,
+    because that class is not used anywhere in the shipped code.
+
+## Exploratory Colab notebook — a separate implementation, different numbers
+
+A Colab notebook was built alongside this repo covering the same pipeline. It is
+**not** the shipped model and its metrics do not match. Do not quote its figures
+on the site or in write-ups, and do not "reconcile" the two by editing one to
+match the other — they are different runs.
+
+| | Notebook | Shipped (`ml/`) |
+|---|---|---|
+| Seed | `42` | `20260721` |
+| Split | `GroupShuffleSplit(groups=pair_id)` | manual pair shuffle in `build_split()` |
+| LR scaling | none | `StandardScaler` in a `Pipeline` |
+| HGB | default `max_iter` | `max_iter=300` |
+| Simulator | pure-Python loop | numpy-vectorised over the N axis |
+| LR log loss | 0.2194 | 0.2272 |
+| HGB log loss | 0.1263 | **0.1162** |
+| Alakazam vs Machamp | Alakazam 15.3% | Alakazam 96.4% |
+
+That last row is close to inverted. Different RNG streams and a different
+simulator produce different labels, hence different models. Both are internally
+consistent; neither is wrong. **The website describes the shipped pipeline only.**
+
+The notebook export (`docs/*.pdf`) is deliberately **not committed** — see
+Security below.
 
 ## Runtime data store
 
@@ -160,12 +212,27 @@ The SQLite file is gitignored.
 
 ## Application
 
-- **Backend (`/backend`):** FastAPI. Loads the trained model at startup, exposes
-  a prediction endpoint (input: two Pokemon ids/names → output: each one's win
-  probability), and serves the built static Next.js site at `/`.
+- **Backend (`/backend`):** FastAPI. Loads the trained model at startup and
+  serves the built static Next.js site at `/`. Endpoints:
+  - `GET /api/pokemon` — roster for the picker.
+  - `POST /api/predict` — two Pokemon ids/names → each one's win probability,
+    plus an `explain` block (the 9 feature values, the raw output for each
+    ordering, the symmetric average, and the model card).
+  - `GET /api/model` — the model card on its own: estimator, feature names,
+    evaluation protocol, and the full candidate bake-off read from
+    `ml/model/metrics.json`. Matchup-independent, so the UI can show the
+    methodology before any prediction has been run. Every figure the UI
+    displays comes from here — nothing is hardcoded in the frontend, so
+    retraining updates the page.
 - **Frontend (`/frontend`):** Next.js. Two-Pokemon picker, a "ring" with
   fighting visuals, and a win-probability display. No accounts, no battle
-  animation beyond the ring framing.
+  animation beyond the ring framing. Below the result, a **"See Methodology"**
+  disclosure reveals two panels: the per-matchup inference trace (engineered
+  feature vector and the forward/reverse passes) and the static validation and
+  model-selection write-up. Collapsed by default so the landing view stays on
+  the matchup. Theme is two colours — dusty blue `#56789B` and steel grey
+  `#7E868F` — on a neutral dark ground; Pokemon type badges keep their
+  canonical hues as data rather than theme. Copy is UK English.
 - **Scripts (`/scripts`):** start/stop scripts for Mac, PC, Linux — activate the
   venv + start FastAPI, and start the Next.js dev server. No Docker.
 
@@ -192,6 +259,13 @@ This repo is **public**, so key hygiene is a hard requirement, not a nicety.
 - **.gitignore first:** before any other work (before Phase 1), add a
   `.gitignore` covering `.env`, `*.db`, and credential file patterns
   (`*.json` credential keys, `*credential*`, `*service-account*`, `secrets/`).
+- **Notebook exports are not secrets, but they leak the Sheet ID.** A Colab
+  PDF/HTML export embeds the `SHEET_ID` literal from the notebook source. That
+  sheet is readable without auth, so publishing the ID in a public repo makes
+  its contents world-readable. `docs/*.pdf` is gitignored for this reason; keep
+  notebook exports local. (A PDF was committed once on 2026-08-01 and removed by
+  rewriting the two commits involved — it was never pushed, so the ID was never
+  actually exposed.)
 - **Least privilege:** the service account has **edit access to the single
   target Google Sheet only** — not broad Drive or Sheets API scope.
 - **Pre-first-commit check:** confirm no key was ever staged with
