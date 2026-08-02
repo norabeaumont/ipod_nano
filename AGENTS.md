@@ -14,6 +14,8 @@ for the backend and the Next.js dev server for the frontend (no Docker).
 /scripts      # start/stop scripts (Mac, PC, Linux)
 /docs         # planning docs - read docs/PLAN.md before starting
 /.env         # GOOGLE_SHEETS_CREDENTIALS_PATH lives here, gitignored
+/render.yaml  # Render Blueprint - deploys the FastAPI service only
+/.github/workflows/deploy-frontend.yml   # builds the static export, publishes to Pages
 ```
 
 ## Data pipeline
@@ -86,6 +88,45 @@ into a working FastAPI + Next.js app.
   contents world-readable. Gitignored; keep exports local. Deleting such a file
   in a later commit does **not** remove it: the blob stays in history and needs
   the commits rewritten.
+
+## Deployment
+Hosted as **two services**, because GitHub Pages cannot run Python:
+
+- **API** — FastAPI on Render via `render.yaml`. Native Python runtime, no
+  Docker (consistent with the packaging decision above).
+- **Frontend** — static export published to GitHub Pages by
+  `.github/workflows/deploy-frontend.yml`.
+
+Rules when touching any of this:
+
+1. **Deployment settings must default to the existing local behaviour.** Every
+   one of them is opt-in: `ALLOWED_ORIGINS` appends to the localhost CORS
+   defaults, `NEXT_PUBLIC_API_URL` falls back to the port-based heuristic, and
+   `BASE_PATH` defaults to empty. `scripts/start.sh` and single-server mode must
+   keep working with no environment variables set. Do not replace a fallback
+   with a hard requirement.
+2. **A deployed frontend needs two settings, and missing either breaks it in a
+   confusing way.** No `API_URL` repo variable and the page calls a same-origin
+   `/api` that does not exist; no `ALLOWED_ORIGINS` on Render and the page loads
+   fine but every prediction fails on CORS. The workflow deliberately fails fast
+   on the first; the second cannot be detected at build time, so check it when
+   predictions fail but the page renders.
+3. **Never commit build output.** `frontend/out/` stays gitignored; CI builds it.
+4. `out/.nojekyll` is created during the build. Without it Pages strips the
+   `_next/` folder and the site loads unstyled.
+5. Free Render instances sleep after ~15 minutes idle — a 30-50s first response
+   is expected, not a bug.
+
+## The sibling repo: pokebattle
+`pokebattle` is a **backend-free static build of this frontend**, with all 11,325
+pair predictions precomputed to JSON so it can be hosted without Python. It is a
+snapshot, not a fork to keep in sync:
+
+- Changing anything in `backend/` has no effect on that site. It calls no API.
+- Retraining the model here does not change it either, until its three JSON
+  files are regenerated and committed there.
+- The two frontends have deliberately diverged. Do not "fix" one to match the
+  other without being asked.
 
 ## Coding standards
 1. Use current, idiomatic versions of libraries as of today. This applies to

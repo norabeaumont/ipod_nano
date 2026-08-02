@@ -465,3 +465,20 @@ in order for completeness.
       deployed build points at the right API and prefixes its asset paths.
     - Outcome: API address baked into the bundle; assets correctly prefixed with
       /projetpika/. A plain `npm run build` afterwards restored the local build.
+
+76. `git commit` then `git push origin main` (deployment config)
+    - Saves the deployment settings and uploads them. The first push reported
+      "everything up-to-date" because the commit had landed on the gen2 branch
+      rather than main - the workflow only runs from main, so it would have sat
+      inert there.
+    - Outcome: corrected with `git checkout main` and `git merge --ff-only gen2`,
+      then pushed both branches. gen1 left pinned at 3e0d8a2 as docs/PLAN.md
+      requires.
+
+77. Secret audit of the whole history (`git log --all --full-history`,
+    `git grep` across all commits)
+    - Searches every commit ever made for the .env file, credential-shaped
+      files, the Google Sheet ID, API keys, private keys, and email addresses,
+      to confirm nothing sensitive is public. Read-only.
+    - Outcome: clean on every check. Only .env and the notebook PDF exist on
+      disk, both correctly gitignored.

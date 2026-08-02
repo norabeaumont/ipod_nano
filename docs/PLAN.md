@@ -262,6 +262,26 @@ settings below are both opt-in and default to the previous behaviour.
 `out/.nojekyll` is created during the build; without it Pages strips the
 `_next/` folder and the site loads unstyled.
 
+**Order matters — the API must exist before the frontend can be built:**
+
+1. Render dashboard -> New -> Blueprint -> this repo. Render reads `render.yaml`.
+   Note the URL it assigns.
+2. Check `https://<api>/api/pokemon` returns the roster (first hit may take ~40s
+   while the instance wakes).
+3. GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables ->
+   `API_URL` = the Render URL, no trailing slash.
+4. Settings -> Pages -> Source -> GitHub Actions (one-time).
+5. Actions -> "Deploy frontend to GitHub Pages" -> Run workflow.
+6. Render -> Environment -> `ALLOWED_ORIGINS` = `https://norabeaumont.github.io`
+   (origin only, no path). Render redeploys itself.
+
+Step 6 is the one that is easy to forget: skip it and the page loads perfectly
+while every prediction fails on CORS.
+
+**Local development is untouched by all of this.** With no environment variables
+set, the frontend still resolves the API to `localhost:8000` on port 3000, and
+CORS still allows the two localhost origins.
+
 **Related repo:** `pokebattle` is a backend-free static build of the same
 frontend, with all 11,325 pair predictions precomputed to JSON. It exists to be
 hosted without a Python service. The two are deliberately separate: this repo is
