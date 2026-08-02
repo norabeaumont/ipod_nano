@@ -10,6 +10,7 @@ Also serves the built Next.js site at / when it exists (frontend/out). Run with:
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Union
 
@@ -24,9 +25,18 @@ from predictor import model_info, predict_explained
 app = FastAPI(title="Pokemon Battle Predictor")
 
 # During development the Next.js dev server runs on :3000 and calls this API.
+# When the frontend is deployed separately (static site on one host, this API on
+# another) the browser blocks the call unless that origin is allowed too, so
+# extra origins come from ALLOWED_ORIGINS as a comma-separated list, e.g.
+#   ALLOWED_ORIGINS=https://norabeaumont.github.io
+_LOCAL_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+_EXTRA_ORIGINS = [
+    o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=_LOCAL_ORIGINS + _EXTRA_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

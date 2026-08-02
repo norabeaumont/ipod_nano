@@ -2,12 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// In dev the Next server runs on :3000 and the API on :8000. When the built site
-// is served by FastAPI it is same-origin, so the base is empty (relative /api).
+// Where the API lives, in priority order:
+//   1. NEXT_PUBLIC_API_URL   - set at build time when the site is deployed
+//      separately from the API (e.g. static site on Pages, FastAPI on Render).
+//   2. localhost:8000        - the dev server runs on :3000, the API on :8000.
+//   3. same-origin           - when FastAPI serves the built site itself.
 const API_BASE =
-  typeof window !== "undefined" && window.location.port === "3000"
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" && window.location.port === "3000"
     ? "http://localhost:8000"
-    : "";
+    : "");
 
 type Pokemon = {
   id: number;

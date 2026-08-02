@@ -236,6 +236,38 @@ The SQLite file is gitignored.
 - **Scripts (`/scripts`):** start/stop scripts for Mac, PC, Linux — activate the
   venv + start FastAPI, and start the Next.js dev server. No Docker.
 
+## Deployment (added 2026-08-02)
+
+Local development is unchanged: `scripts/start.sh` still runs the dev server on
+:3000 against the API on :8000, and single-server mode still works. The two
+settings below are both opt-in and default to the previous behaviour.
+
+**Two services, because GitHub Pages cannot run Python:**
+
+- **API** — FastAPI on Render, configured by `render.yaml` at the repo root.
+  Native Python runtime, no Docker (per the packaging decision above). Free
+  instances sleep after ~15 minutes idle, so the first request after a lull
+  takes 30-50s to wake.
+- **Frontend** — static export published to GitHub Pages by
+  `.github/workflows/deploy-frontend.yml`. Never sleeps.
+
+**The two settings that make this work:**
+
+| Setting | Where | Purpose |
+|---|---|---|
+| `ALLOWED_ORIGINS` | Render dashboard | Comma-separated extra CORS origins. `backend/main.py` appends them to the localhost defaults. Without it the browser blocks every call from the deployed page. |
+| `API_URL` | GitHub Actions repo variable | Baked into the build as `NEXT_PUBLIC_API_URL`. Without it the deployed page falls back to same-origin `/api`, which does not exist on Pages — so the workflow fails fast with a clear message rather than shipping a broken site. |
+| `BASE_PATH` | set by the workflow | `/projetpika`, because a Pages project site is served from `/<repo>/` rather than the domain root. |
+
+`out/.nojekyll` is created during the build; without it Pages strips the
+`_next/` folder and the site loads unstyled.
+
+**Related repo:** `pokebattle` is a backend-free static build of the same
+frontend, with all 11,325 pair predictions precomputed to JSON. It exists to be
+hosted without a Python service. The two are deliberately separate: this repo is
+the full-stack app, that one is a snapshot. Retraining here does not change that
+site until its JSON files are regenerated.
+
 ## Build order
 
 0. Write this plan (done — refine as decisions land). Add `.gitignore` (`.env`,

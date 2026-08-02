@@ -412,3 +412,56 @@ in order for completeness.
       confirm both are gone. Read-only.
     - Outcome: no matches on any branch. Old copy remains only under the backup
       tag, which is local and unpushed.
+
+## 2026-08-02
+
+### Publishing and the sibling static repo
+
+68. `git tag -d` + `git reflog expire` + `git gc --prune=now`
+    - Deletes the safety bookmark and permanently clears the leftover copy of
+      the notebook PDF from the project's storage. Irreversible.
+    - Outcome: PDF gone from all reachable objects; no tags remain.
+
+69. `git push origin main gen1` and `git push -u origin gen2`
+    - Uploads the finished work and both branches to GitHub for the first time
+      in a while. Publishes to a public repository.
+    - Outcome: main updated, gen1 and gen2 created on the remote. Confirmed
+      afterwards that no branch on the remote contains the PDF.
+
+70. Headless-browser recapture of `screenshots/`
+    - Re-photographs the running site because the stored images still showed the
+      old red/blue theme.
+    - Outcome: both images refreshed against the current build; the example
+      matchup still reads Alakazam 96.4%.
+
+### Static export for the pokebattle repo
+
+71. Precompute script run against the trained model (`uv run python`)
+    - Asks the saved model for its prediction on all 11,325 pairs at once and
+      writes the answers to JSON, so a copy of the website can run with no
+      Python server at all.
+    - Outcome: pokemon.json (24 KB), predictions.json (355 KB), model.json
+      (4 KB). Spot-check matched the live app exactly (96.4%).
+
+72. `npm install`, `npx tsc --noEmit`, `npm run build` in the new repo
+    - Installs dependencies, checks for type errors, and builds the static site.
+    - Outcome: all clean; site built to out/.
+
+73. `python3 -m http.server 4321` + headless browser check
+    - Serves the built files locally and drives the page to confirm it works
+      with no backend running.
+    - Outcome: identical results to the API version, and zero network requests
+      to port 8000.
+
+### Deploying this repo (two services)
+
+74. `npx tsc --noEmit`, `npx eslint app` after the CORS and API-URL changes
+    - Re-checks the code after making the API address and allowed origins
+      configurable. Read-only.
+    - Outcome: types clean; only the known pre-existing Sprite warning.
+
+75. `BASE_PATH=/projetpika NEXT_PUBLIC_API_URL=... npm run build`
+    - Rehearses exactly what the GitHub Actions workflow will do, to confirm the
+      deployed build points at the right API and prefixes its asset paths.
+    - Outcome: API address baked into the bundle; assets correctly prefixed with
+      /projetpika/. A plain `npm run build` afterwards restored the local build.

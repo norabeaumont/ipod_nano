@@ -1,0 +1,29 @@
+# Render Blueprint for the FastAPI service.
+#
+# Deploys the API only. The frontend is a separate static site (GitHub Pages,
+# see .github/workflows/deploy-frontend.yml) that calls this service.
+#
+# To use: Render dashboard -> New -> Blueprint -> pick this repo. Render reads
+# this file. No Docker involved, per the packaging decision in docs/PLAN.md.
+#
+# After the first deploy, set ALLOWED_ORIGINS in the Render dashboard to the
+# frontend's origin, or the browser will block every request:
+#   ALLOWED_ORIGINS=https://norabeaumont.github.io
+services:
+  - type: web
+    name: projetpika-api
+    runtime: python
+    plan: free
+    # Commands run from backend/, but the whole repo is checked out - the app
+    # imports ml/features.py and loads ml/model/model.joblib via a path
+    # relative to the repo root.
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install .
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/pokemon
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      # Set in the dashboard once the frontend URL is known.
+      - key: ALLOWED_ORIGINS
+        sync: false
