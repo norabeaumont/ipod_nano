@@ -365,7 +365,7 @@ function Corner({
         value={poke?.id ?? null}
         onChange={onChange}
         accent={accent}
-        label={`Search side ${side === "a" ? "A" : "B"} Pokemon`}
+        label={`Search side ${side === "a" ? "A" : "B"} Pokémon`}
       />
 
       {pct !== null && (
@@ -613,7 +613,7 @@ function Explainer({
             The estimator is not exactly antisymmetric on its own, so the two
             orderings are evaluated independently and averaged. This enforces
             P(A) + P(B) = 1 by construction, making the output invariant to which
-            Pokemon you picked first.
+            Pokémon you picked first.
           </p>
           <ol className="space-y-2 text-sm">
             <li className="rounded-lg bg-black/20 px-3 py-2">
@@ -917,7 +917,7 @@ export default function Home() {
   useEffect(() => {
     fetch(`${API_BASE}/api/pokemon`)
       .then((r) => {
-        if (!r.ok) throw new Error(`Failed to load Pokemon (${r.status})`);
+        if (!r.ok) throw new Error(`Failed to load Pokémon (${r.status})`);
         return r.json();
       })
       .then((data: Pokemon[]) => {
@@ -942,7 +942,7 @@ export default function Home() {
   async function predict() {
     if (aId === null || bId === null) return;
     if (aId === bId) {
-      setError("Pick two different Pokemon.");
+      setError("Pick two different Pokémon.");
       return;
     }
     setError(null);
@@ -980,10 +980,10 @@ export default function Home() {
             backgroundImage: `linear-gradient(100deg, ${STEEL_LIGHT}, ${DUSTY_PALE} 45%, ${DUSTY})`,
           }}
         >
-          Pokemon Battle Predictor
+          Pokémon Battle Predictor
         </h1>
         <p className="mt-2 text-sm text-white/55">
-          Pick two Pokemon and see each one&apos;s predicted win probability.
+          Pick two Pokémon and see each one&apos;s predicted win probability.
         </p>
       </header>
 

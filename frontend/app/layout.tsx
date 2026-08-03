@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Pokemon Battle Predictor",
-  description: "Pick two Pokemon and see each one's predicted win probability.",
+  title: "Pokémon Battle Predictor",
+  description: "Pick two Pokémon and see each one's predicted win probability.",
 };
 
 export default function RootLayout({
