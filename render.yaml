@@ -18,12 +18,26 @@ services:
     # imports ml/features.py and loads ml/model/model.joblib via a path
     # relative to the repo root.
     rootDir: backend
-    buildCommand: pip install --upgrade pip && pip install .
+    # Install dependencies only. Do NOT use `pip install .` here: pyproject.toml
+    # declares no [build-system], so setuptools falls back to flat-layout
+    # auto-discovery, finds main.py/db.py/predictor.py and refuses to build with
+    # "Multiple top-level modules discovered in a flat-layout". The backend is an
+    # application, not a library - it is never installed, just run.
+    #
+    # requirements.txt is generated from uv.lock, so the deployed versions match
+    # the lockfile exactly. That matters for scikit-learn in particular, because
+    # model.joblib must be unpickled by the version that wrote it. Regenerate with:
+    #   cd backend && uv export --frozen --no-hashes --no-dev --no-emit-project -o requirements.txt
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/pokemon
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.13.1"
+      # Python version comes from backend/.python-version ("3.13"), which lets
+      # Render pick the latest 3.13 patch. Pinning PYTHON_VERSION here would
+      # require a fully qualified version and could land on a patch with no
+      # prebuilt numpy/scikit-learn wheels. Render's current default is 3.14,
+      # which those packages may not have wheels for yet.
+      #
       # Set in the dashboard once the frontend URL is known.
       - key: ALLOWED_ORIGINS
         sync: false
