@@ -5,10 +5,14 @@ any work in the repo. Update it as decisions change.
 
 ## Goal
 
-Local-only web app: the user picks two Pokemon and gets a predicted win
-probability for each, from an ML model trained on simulated battle outcomes.
-No accounts, no live move-by-move battle. Next.js frontend, FastAPI backend
-(also serves the built frontend at `/`), scikit-learn model.
+Web app: the user picks two Pokemon and gets a predicted win probability for
+each, from an ML model trained on simulated battle outcomes. No accounts, no
+live move-by-move battle. Next.js frontend, FastAPI backend (also serves the
+built frontend at `/`), scikit-learn model.
+
+Originally local-only. **Publicly deployed since 2026-08-03** as two services
+(see Deployment); local development is unchanged and remains the primary
+workflow.
 
 ## Locked decisions
 
@@ -236,57 +240,168 @@ The SQLite file is gitignored.
 - **Scripts (`/scripts`):** start/stop scripts for Mac, PC, Linux — activate the
   venv + start FastAPI, and start the Next.js dev server. No Docker.
 
-## Deployment (added 2026-08-02)
+## Deployment — full-stack hosting on Render + GitHub Pages
 
-Local development is unchanged: `scripts/start.sh` still runs the dev server on
-:3000 against the API on :8000, and single-server mode still works. The two
-settings below are both opt-in and default to the previous behaviour.
+**Live as of 2026-08-03:**
 
-**Two services, because GitHub Pages cannot run Python:**
-
-- **API** — FastAPI on Render, configured by `render.yaml` at the repo root.
-  Native Python runtime, no Docker (per the packaging decision above). Free
-  instances sleep after ~15 minutes idle, so the first request after a lull
-  takes 30-50s to wake.
-- **Frontend** — static export published to GitHub Pages by
-  `.github/workflows/deploy-frontend.yml`. Never sleeps.
-
-**The two settings that make this work:**
-
-| Setting | Where | Purpose |
+| Piece | URL | Notes |
 |---|---|---|
-| `ALLOWED_ORIGINS` | Render dashboard | Comma-separated extra CORS origins. `backend/main.py` appends them to the localhost defaults. Without it the browser blocks every call from the deployed page. |
-| `API_URL` | GitHub Actions repo variable | Baked into the build as `NEXT_PUBLIC_API_URL`. Without it the deployed page falls back to same-origin `/api`, which does not exist on Pages — so the workflow fails fast with a clear message rather than shipping a broken site. |
-| `BASE_PATH` | set by the workflow | `/projetpika`, because a Pages project site is served from `/<repo>/` rather than the domain root. |
+| Frontend | https://norabeaumont.github.io/projetpika/ | static, always on |
+| API | https://projetpika-api.onrender.com | free tier, sleeps when idle |
 
-`out/.nojekyll` is created during the build; without it Pages strips the
+### Why two services
+
+GitHub Pages serves static files only — it cannot run Python. The app needs a
+live FastAPI process, so it splits:
+
+- **API** — FastAPI on Render, configured by `render.yaml`. Native Python
+  runtime, no Docker (consistent with the packaging decision above).
+- **Frontend** — static export published to Pages by
+  `.github/workflows/deploy-frontend.yml`.
+
+The alternative (one service, FastAPI serving the built frontend at `/`) still
+works locally and is not removed. It was rejected for hosting because free
+Python hosts ship no Node, so `frontend/out` would have to be committed — and
+build output does not belong in git.
+
+### The three settings
+
+| Setting | Where it lives | What breaks without it |
+|---|---|---|
+| `API_URL` | GitHub -> Settings -> Secrets and variables -> Actions -> **Variables** (not Secrets) | The workflow fails deliberately. Without the guard the page would call same-origin `/api`, which does not exist on Pages. |
+| `ALLOWED_ORIGINS` | Render -> service -> Environment | Page loads perfectly, every API call fails. See the diagnosis section — this is the confusing one. |
+| `BASE_PATH` | set automatically by the workflow | Assets 404. A Pages project site serves from `/<repo>/`, not the domain root. |
+
+`API_URL` must be a **repository variable**, not a secret and not an
+environment variable: the build job declares no `environment:`, so an
+environment-scoped value is invisible to it, and `vars.*` and `secrets.*` are
+different namespaces. It is not sensitive — it is compiled into the JS bundle
+and visible in page source.
+
+`out/.nojekyll` is created during the build. Without it Pages strips the
 `_next/` folder and the site loads unstyled.
 
-**Order matters — the API must exist before the frontend can be built:**
+### Deployment order (the API must exist first)
 
-1. Render dashboard -> New -> Blueprint -> this repo. Render reads `render.yaml`.
-   Note the URL it assigns.
-2. Check `https://<api>/api/pokemon` returns the roster (first hit may take ~40s
-   while the instance wakes).
-3. GitHub repo -> Settings -> Secrets and variables -> Actions -> Variables ->
-   `API_URL` = the Render URL, no trailing slash.
-4. Settings -> Pages -> Source -> GitHub Actions (one-time).
-5. Actions -> "Deploy frontend to GitHub Pages" -> Run workflow.
+1. Render -> New -> Blueprint -> this repo. Render reads `render.yaml`. Note the
+   URL it assigns.
+2. Verify the API before touching the frontend:
+   `curl https://<api>/api/pokemon` should return 151 Pokemon. Allow ~40s on a
+   cold instance.
+3. GitHub -> Settings -> Secrets and variables -> Actions -> Variables ->
+   `API_URL` = the Render URL, **no trailing slash** (the code builds
+   `${API_BASE}/api/...`, so a slash yields `//api/...`).
+4. Settings -> Pages -> Source -> **GitHub Actions**. One-time.
+5. Actions -> "Deploy frontend to GitHub Pages" -> Run workflow. With zero runs
+   the button is hidden: open the workflow from the left sidebar first, or go
+   straight to
+   `github.com/norabeaumont/projetpika/actions/workflows/deploy-frontend.yml`.
 6. Render -> Environment -> `ALLOWED_ORIGINS` = `https://norabeaumont.github.io`
-   (origin only, no path). Render redeploys itself.
+   — origin only, no path, no trailing slash. Render redeploys itself.
 
-Step 6 is the one that is easy to forget: skip it and the page loads perfectly
-while every prediction fails on CORS.
+### Build failures hit during the first deploy, and why
 
-**Local development is untouched by all of this.** With no environment variables
-set, the frontend still resolves the API to `localhost:8000` on port 3000, and
-CORS still allows the two localhost origins.
+Both were real and are worth not repeating.
+
+**1. `pip install .` — "Multiple top-level modules discovered in a flat-layout".**
+`backend/pyproject.toml` declares no `[build-system]`, so pip fell back to
+setuptools auto-discovery, found `main.py`, `db.py` and `predictor.py` side by
+side, and refused to guess which was the package. The real error was conceptual:
+the backend is an *application*, not a library. It is run, never installed. The
+build command installs dependencies only:
+
+    pip install -r requirements.txt
+
+**2. Python version.** Render's default is now 3.14, which numpy and
+scikit-learn may not have prebuilt wheels for. `backend/.python-version` pins
+`3.13`. A `.python-version` file is preferred over the `PYTHON_VERSION`
+environment variable because the variable demands a fully qualified version
+(`3.13.5`), which can land on a patch release lacking wheels; the file tracks
+the latest 3.13 patch automatically.
+
+### requirements.txt is generated — do not hand-edit
+
+`backend/requirements.txt` is exported from `uv.lock`, so deployed versions match
+the lockfile exactly. Regenerate after any dependency change:
+
+    cd backend
+    uv export --frozen --no-hashes --no-dev --no-emit-project -o requirements.txt
+
+This matters most for **scikit-learn**. `pyproject.toml` says `>=1.9.0`, which
+would let Render install something newer — and `ml/model/model.joblib` must be
+unpickled by the version that wrote it (1.9.0). The lockfile export pins it.
+
+### Diagnosing "Failed to fetch"
+
+The browser reports every blocked cross-origin call as `TypeError: Failed to
+fetch`, with no detail. Do not debug this from the browser — check the headers
+directly:
+
+    curl -s -D - https://projetpika-api.onrender.com/api/pokemon \
+      -H "Origin: https://norabeaumont.github.io" | grep -i access-control
+
+- `access-control-allow-origin: https://norabeaumont.github.io` -> CORS is fine,
+  look elsewhere.
+- No `access-control-allow-origin` header (often with HTTP 400) -> the origin is
+  not in the allow list. Fix `ALLOWED_ORIGINS`.
+- Works with no `Origin` header but fails with one -> the API is healthy and
+  this is definitively CORS.
+
+Two non-CORS causes of the same message:
+
+- **Stale page.** The error banner is set once in React state and never retries,
+  so a tab opened while the API was down keeps showing the error forever. Hard
+  reload (Cmd+Shift+R) or a private window.
+- **Cold start.** While a sleeping free instance wakes, Render's router answers
+  without CORS headers, so the browser reports "Failed to fetch" rather than
+  waiting. A reload a few seconds later succeeds.
+
+### Known rough edge
+
+A visitor arriving at a cold instance can see "failed to fetch" instead of a
+loading state, and gets a working site on refresh. The fix, if wanted, is a retry
+with a short backoff around the initial fetch so the page waits out the wake-up.
+Not implemented.
+
+### Local development is untouched
+
+All three settings are opt-in and default to the previous behaviour:
+`ALLOWED_ORIGINS` appends to the localhost CORS defaults, `NEXT_PUBLIC_API_URL`
+falls back to the port-based heuristic, `BASE_PATH` defaults to empty. With no
+environment variables set, `scripts/start.sh` and single-server mode work exactly
+as before. **Never replace one of these fallbacks with a hard requirement.**
+
+### Verifying a deploy end to end
+
+    # API alive, and the model unpickled correctly
+    curl -s https://projetpika-api.onrender.com/api/pokemon | head -c 120
+    curl -s -X POST https://projetpika-api.onrender.com/api/predict \
+      -H "Content-Type: application/json" -d '{"a":"alakazam","b":"machamp"}'
+    # expect alakazam 0.9643 - matches local, proving the pickle loaded
+
+    # CORS
+    curl -s -D - -o /dev/null -X OPTIONS \
+      https://projetpika-api.onrender.com/api/predict \
+      -H "Origin: https://norabeaumont.github.io" \
+      -H "Access-Control-Request-Method: POST" | grep -i access-control
+
+    # Frontend serving, and the right API baked in
+    curl -s -o /dev/null -w "%{http_code}\n" https://norabeaumont.github.io/projetpika/
+
+A green tick in Render only means the build succeeded. It does not mean the
+model loaded or that CORS is right — check the endpoints.
+
+### Redeploying
+
+- **API**: pushing to `main` redeploys automatically. `render.yaml` changes need
+  Manual sync from the Blueprint page.
+- **Frontend**: the workflow runs on pushes to `main` touching `frontend/**`, or
+  manually via Run workflow.
 
 **Related repo:** `pokebattle` is a backend-free static build of the same
-frontend, with all 11,325 pair predictions precomputed to JSON. It exists to be
-hosted without a Python service. The two are deliberately separate: this repo is
-the full-stack app, that one is a snapshot. Retraining here does not change that
-site until its JSON files are regenerated.
+frontend, with all 11,325 pair predictions precomputed to JSON. This repo is the
+full-stack app; that one is a snapshot. Retraining here does not change that site
+until its JSON files are regenerated.
 
 ## Build order
 

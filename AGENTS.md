@@ -3,8 +3,12 @@
 ## Scope
 A website where the user picks two Pokemon and gets a predicted win probability
 for each, based on a machine learning model trained on their stats and types.
-No user accounts, no move-by-move battle simulation in the live app — just prompt user to select two Pokemon, put them in a ring with fighting visuals, get a prediction. Runs locally only, via a Python venv
-for the backend and the Next.js dev server for the frontend (no Docker).
+No user accounts, no move-by-move battle simulation in the live app — just prompt user to select two Pokemon, put them in a ring with fighting visuals, get a prediction.
+
+Runs locally via a Python venv for the backend and the Next.js dev server for
+the frontend (no Docker). **Also deployed publicly** since 2026-08-03 as two
+services — see Deployment below. Local development remains the primary workflow
+and must never require deployment settings to be present.
 
 ## Project structure
 ```
@@ -90,32 +94,67 @@ into a working FastAPI + Next.js app.
   the commits rewritten.
 
 ## Deployment
-Hosted as **two services**, because GitHub Pages cannot run Python:
+Hosted as **two services**, because GitHub Pages cannot run Python. Full
+walkthrough, verification commands and failure diagnosis are in docs/PLAN.md
+under "Deployment" — read that before changing anything here.
 
 - **API** — FastAPI on Render via `render.yaml`. Native Python runtime, no
-  Docker (consistent with the packaging decision above).
-- **Frontend** — static export published to GitHub Pages by
+  Docker. https://projetpika-api.onrender.com
+- **Frontend** — static export to GitHub Pages via
   `.github/workflows/deploy-frontend.yml`.
+  https://norabeaumont.github.io/projetpika/
 
-Rules when touching any of this:
+### Hard rules
 
-1. **Deployment settings must default to the existing local behaviour.** Every
-   one of them is opt-in: `ALLOWED_ORIGINS` appends to the localhost CORS
-   defaults, `NEXT_PUBLIC_API_URL` falls back to the port-based heuristic, and
-   `BASE_PATH` defaults to empty. `scripts/start.sh` and single-server mode must
-   keep working with no environment variables set. Do not replace a fallback
-   with a hard requirement.
-2. **A deployed frontend needs two settings, and missing either breaks it in a
-   confusing way.** No `API_URL` repo variable and the page calls a same-origin
-   `/api` that does not exist; no `ALLOWED_ORIGINS` on Render and the page loads
-   fine but every prediction fails on CORS. The workflow deliberately fails fast
-   on the first; the second cannot be detected at build time, so check it when
-   predictions fail but the page renders.
-3. **Never commit build output.** `frontend/out/` stays gitignored; CI builds it.
-4. `out/.nojekyll` is created during the build. Without it Pages strips the
-   `_next/` folder and the site loads unstyled.
-5. Free Render instances sleep after ~15 minutes idle — a 30-50s first response
-   is expected, not a bug.
+1. **Never `pip install .` for the backend.** `backend/pyproject.toml` declares
+   no `[build-system]`, so setuptools flat-layout discovery finds `main.py`,
+   `db.py` and `predictor.py` and refuses to build. The backend is an
+   application, not a library: install dependencies only, with
+   `pip install -r requirements.txt`.
+2. **`backend/requirements.txt` is generated, not hand-written.** Regenerate
+   after any dependency change:
+   `cd backend && uv export --frozen --no-hashes --no-dev --no-emit-project -o requirements.txt`
+   It exists so deployed versions match `uv.lock` exactly — critical for
+   scikit-learn, since `model.joblib` must be unpickled by the version that
+   wrote it (1.9.0), and `pyproject.toml`'s `>=1.9.0` would allow newer.
+3. **Pin Python with `backend/.python-version`, not the `PYTHON_VERSION`
+   variable.** Render's default is now 3.14, which numpy/scikit-learn may lack
+   wheels for. The file tracks the latest 3.13 patch; the variable requires a
+   fully qualified version that may itself lack wheels.
+4. **Deployment settings must default to existing local behaviour.** All three
+   are opt-in: `ALLOWED_ORIGINS` appends to the localhost CORS defaults,
+   `NEXT_PUBLIC_API_URL` falls back to the port heuristic, `BASE_PATH` defaults
+   to empty. `scripts/start.sh` and single-server mode must keep working with no
+   environment variables set. Never turn a fallback into a hard requirement.
+5. **Never commit build output.** `frontend/out/` stays gitignored; CI builds it.
+   `out/.nojekyll` is created during the build — without it Pages strips
+   `_next/` and the site loads unstyled.
+6. **`API_URL` is a repository variable**, not a secret and not an
+   environment-scoped variable. The build job declares no `environment:`, so an
+   environment variable is invisible to it, and `vars.*` / `secrets.*` are
+   different namespaces. It is not sensitive — it is compiled into the bundle.
+
+### Diagnosing a broken deploy
+
+A green tick in Render means the build succeeded. It does **not** mean the model
+loaded or that CORS is right. Check the endpoints, not the dashboard.
+
+`TypeError: Failed to fetch` in the browser is the generic message for every
+blocked cross-origin call and carries no detail. Never debug it from the browser
+— curl the API with an `Origin` header and read the response headers
+(exact commands in docs/PLAN.md). Three distinct causes share that one message:
+
+- **CORS** — no `access-control-allow-origin` in the response, often with HTTP
+  400. Fix `ALLOWED_ORIGINS` on Render: origin only, no path, no trailing slash.
+- **Stale page** — the error banner is set once in React state and never
+  retries, so a tab opened while the API was down shows the error forever. Hard
+  reload or a private window.
+- **Cold start** — a sleeping free instance answers without CORS headers while
+  waking, so the browser reports a failure rather than waiting. ~30-50s.
+
+When a user reports a broken deployed site, reproduce it with a real browser
+against the live URL before changing code. It has more than once turned out to
+be working already.
 
 ## The sibling repo: pokebattle
 `pokebattle` is a **backend-free static build of this frontend**, with all 11,325

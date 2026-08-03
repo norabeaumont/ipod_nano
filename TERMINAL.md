@@ -482,3 +482,49 @@ in order for completeness.
       to confirm nothing sensitive is public. Read-only.
     - Outcome: clean on every check. Only .env and the notebook PDF exist on
       disk, both correctly gitignored.
+
+## 2026-08-03
+
+### Getting the Render deploy working
+
+78. `pip install --dry-run .` inside a throwaway virtual environment
+    - Reproduces locally exactly what Render ran, to find out why the deploy
+      failed. Read-only; installs nothing.
+    - Outcome: reproduced the failure — "Multiple top-level modules discovered
+      in a flat-layout: ['predictor', 'db', 'main']". The build command was
+      trying to install the backend as if it were a reusable library.
+
+79. `uv export --frozen --no-hashes --no-dev --no-emit-project -o requirements.txt`
+    - Writes out the exact dependency versions from the lock file into the
+      format the hosting service understands.
+    - Outcome: 67 pinned packages, including scikit-learn 1.9.0 — the same
+      version that saved the model file, which matters because a model can only
+      be reloaded by the version that wrote it.
+
+80. `uv venv --python 3.13` + `uv pip install --dry-run -r requirements.txt`
+    - Checks the whole dependency list actually resolves on the Python version
+      the server will use, before deploying again. Read-only.
+    - Outcome: all packages resolved cleanly. Deploy succeeded after this.
+
+### Verifying the live site
+
+81. `curl` against the deployed API (`/api/pokemon`, `/api/predict`, `/api/model`)
+    - Asks the public API for data directly, without a browser, to confirm it is
+      genuinely working. Read-only.
+    - Outcome: all returned 200. The prediction matched the local answer exactly
+      (alakazam 0.9643), proving the model file loaded correctly on the server.
+
+82. `curl -X OPTIONS` with an `Origin` header
+    - Asks the API whether it is willing to accept requests from the public
+      website address. This is the check a browser makes invisibly. Read-only.
+    - Outcome: first run returned 400 with no permission header — the cause of
+      the "failed to fetch" error. After ALLOWED_ORIGINS was set, it returned
+      200 with the correct header.
+
+83. Headless browser load of the live site, caching disabled
+    - Opens the real public website exactly as a visitor would and reports every
+      network request and error. Read-only.
+    - Outcome: page loaded, roster populated, prediction returned "Blastoise is
+      favoured with a 99.4% win chance", no failed requests and no console
+      errors. The site was already working; the reported error was a stale
+      browser tab.
