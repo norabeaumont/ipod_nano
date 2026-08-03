@@ -718,7 +718,7 @@ function Methodology({ model }: { model: ModelInfo }) {
             <b className="text-white/60">single held-out split</b> — not
             cross-validated. A different seed would plausibly shift accuracy, log
             loss, and Brier score by a small amount. At{" "}
-            {(ev.train_rows + ev.test_rows).toLocaleString()} rows, that
+            {(ev.train_rows + ev.test_rows).toLocaleString()} {" "} rows, that
             split-to-split variance is likely modest, but it hasn&apos;t been
             measured — doing so would mean re-running the split under several
             seeds, or switching to k-fold cross-validation, and reporting the
