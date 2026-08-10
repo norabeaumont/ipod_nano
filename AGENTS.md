@@ -166,6 +166,14 @@ snapshot, not a fork to keep in sync:
   files are regenerated and committed there.
 - The two frontends have deliberately diverged. Do not "fix" one to match the
   other without being asked.
+- `public/predictions.json` is keyed `"lo-hi"` by ascending Pokédex id, and each
+  value is `[P(lo beats hi), P(hi beats lo), multLoHi, multHiLo]`. The first two
+  are **both raw `predict_proba` outputs**, not one averaged number; the browser
+  redoes the symmetric average, mirroring `backend/predictor.py`. Do not
+  "simplify" this to one stored probability with the reverse derived as `1 - p`.
+  The raw estimator is materially asymmetric — only 1,738 of the 11,325 rows
+  have the two values summing to 1, and the sums span 0.28 to 1.58 — so a
+  derived reverse would invent a number the model never produced.
 
 ## Coding standards
 1. Use current, idiomatic versions of libraries as of today. This applies to
@@ -208,3 +216,11 @@ against `ml/` and `backend/`, so precision matters more than fluency:
   its numbers on the site.
 - Distinguish measured results from interpretation. Claims about *why* the model
   behaves as it does need feature attribution to back them, or explicit hedging.
+
+This applies to material published outside the repo as well — demo video
+scripts, posts, talks. They make the same checkable claims, so verify each one
+against `ml/` and `backend/` before it goes out, and be clear which deployment
+is being described: this repo is the live FastAPI + Render build, `pokebattle`
+is the precomputed static one. Numbers that are true of Render's free tier but
+not stated anywhere in this repo (spin-down and wake-up times) are fine to say,
+but do not present them as something the code shows.

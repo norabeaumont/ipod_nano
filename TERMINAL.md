@@ -528,3 +528,95 @@ in order for completeness.
       favoured with a 99.4% win chance", no failed requests and no console
       errors. The site was already working; the reported error was a stale
       browser tab.
+
+## 2026-08-10
+
+### Confirming how the static site stores its predictions
+
+Asked which of two possible layouts the precomputed static site had shipped.
+These commands answer that from evidence rather than memory. Some of them look
+at the sibling `pokebattle` folder, which has no log of its own, so they are
+recorded here. All read-only.
+
+84. `ls` and `find` across the project folder and `~/vibe_engineering`
+    - Looks for where the precomputed prediction data actually lives, since this
+      repo turned out not to contain any.
+    - Outcome: found it in the sibling folder `pokebattle`, not here. This repo
+      holds the live API version; that one holds the static version.
+
+85. `python3` one-liner reading `pokebattle/public/predictions.json`
+    - Opens the precomputed data file and reports its shape: how many entries,
+      what the keys look like, and what each value contains.
+    - Outcome: 11,325 entries, keyed like `"1-4"` by the two Pokémon numbers
+      lowest-first, and each value is a list of four numbers rather than the
+      single win probability that had been assumed.
+
+86. `python3` check on those four numbers
+    - Adds up the first two numbers in every entry, and lists the distinct
+      values of the last two, to work out what each position means.
+    - Outcome: the last two are type multipliers (0, 0.25, 0.5, 1, 2, 4). The
+      first two are the model's raw output for each ordering: they sum to
+      exactly 1 in only 1,738 of 11,325 entries, with sums ranging 0.28 to 1.58.
+      This is direct measurement of how asymmetric the raw model is.
+
+87. `grep` and `sed` over `pokebattle/app/page.tsx`
+    - Reads the site's own code to see what it does with those two numbers.
+    - Outcome: it averages them in the browser — `(pForward + (1 - pReverse)) / 2`
+      — the same formula as `backend/predictor.py`. So the static site stores
+      both raw values and reproduces the symmetric average, rather than storing
+      one averaged number. Nothing is faked by deriving `1 - p`.
+
+88. `git log`, `git status`, `git ls-files` in `pokebattle`
+    - Confirms which version is actually published and whether anything is
+      unsaved.
+    - Outcome: three commits, clean working tree, `public/predictions.json`
+      tracked, and the built copy in `out/` byte-identical to it.
+
+89. `python3` rounding check + `diff` of the two copies
+    - Checks whether the two displayed percentages still add to exactly 100
+      after being rounded to four decimal places.
+    - Outcome: 849 of 11,325 pairs round to a total of 1.0001 instead of 1. The
+      underlying maths is exact; only the rounded display drifts, by at most
+      0.0001. Noted, not fixed.
+
+### Building a shot list for a demo video
+
+90. `wc -l`, `ls`, `find`, and `grep` across `ml/`, `backend/`, `frontend/`,
+    `render.yaml`, `.github/workflows/`, `docs/PLAN.md` and `AGENTS.md`
+    - Reads the pipeline files to find, for each line of a video script, the
+      exact file and line numbers that show that step on screen. Read-only.
+    - Outcome: every claim in the script checked out against the code — 151
+      Gen-1 Pokémon, 1,000 simulations per pair, the crit chance and damage
+      variance, the 9 features, the 80/20 grouped split, and
+      HistGradientBoosting winning on log loss (0.1162 against 0.2272).
+
+91. `uv run --with openpyxl python build_shotlist.py`
+    - Runs a small throwaway script to write the script-to-files mapping as a
+      spreadsheet. The `--with` flag borrows the spreadsheet library just for
+      this one run and installs nothing permanently.
+    - Outcome: wrote `~/vibe_engineering/tiktok-script-shotlist.xlsx`, 11 rows,
+      deliberately outside both repos so it is never committed.
+
+92. `uv run --with openpyxl python -c "..."` reading the file back
+    - Opens the spreadsheet that was just written to confirm it is valid and
+      populated, rather than assuming it worked.
+    - Outcome: opens cleanly, 12 rows including the header, both columns filled.
+
+### Saving the documentation updates
+
+93. `git branch -vv`, `git status`, and a read of the deploy workflow's trigger
+    - Checks which branch is active, what is unsaved, and whether saving would
+      set the public site rebuilding. Read-only.
+    - Outcome: on `main` with only `AGENTS.md` and `TERMINAL.md` modified. The
+      Pages workflow only runs for changes under `frontend/`, so a
+      documentation-only save triggers no rebuild. `gen1` confirmed still pinned
+      at 3e0d8a2 as docs/PLAN.md requires.
+
+94. `git add AGENTS.md TERMINAL.md` then `git commit`
+    - Saves today's two documentation updates as one snapshot: the note in
+      AGENTS.md recording how the sibling site stores its predictions, the rule
+      that video scripts and posts must match the shipped code, and this day's
+      command log. Stays on this computer — nothing is uploaded.
+    - Outcome: snapshot created on `main`, 2 files changed, not uploaded. A
+      snapshot cannot record its own reference number, so as elsewhere in this
+      log the number is filled in by the next entry.
