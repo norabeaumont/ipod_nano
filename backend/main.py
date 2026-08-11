@@ -76,9 +76,12 @@ def api_predict(req: PredictRequest) -> dict:
     detail = predict_explained(a, b)
     p_a = detail["win_probability_a"]
     p_b = 1.0 - p_a
+    # 6 decimals, not 4: the UI rounds again for display, and rounding twice
+    # inflates lopsided matchups (0.000464 -> 0.0005 -> "0.1%"). At this
+    # precision the UI's own rounding is the only one that shows.
     return {
-        "a": {"id": a["id"], "name": a["name"], "win_probability": round(p_a, 4)},
-        "b": {"id": b["id"], "name": b["name"], "win_probability": round(p_b, 4)},
+        "a": {"id": a["id"], "name": a["name"], "win_probability": round(p_a, 6)},
+        "b": {"id": b["id"], "name": b["name"], "win_probability": round(p_b, 6)},
         "explain": {
             "features": detail["features"],
             "math": detail["math"],

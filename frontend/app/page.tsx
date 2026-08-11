@@ -310,13 +310,53 @@ function SearchSelect({
   );
 }
 
+/** A win chance ready to render: `value` drives the bar, `label` the text. */
+type WinPct = { value: number; label: string };
+
+/** Smallest chance we state as a figure; anything rarer is shown as a bound. */
+const PCT_FLOOR = 0.1;
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * Turn a matchup into the two win chances shown in the UI, guaranteeing they
+ * add up to exactly 100%.
+ *
+ * The backend guarantees P(A) + P(B) === 1, but rounding each side on its own
+ * can break that: 0.0005 and 0.9995 would render as 0.1% and 100%. So round the
+ * underdog and give the favourite whatever is left over.
+ *
+ * A live-but-tiny underdog is then shown as `<0.1%` rather than `0%`, with the
+ * favourite mirrored as `>99.9%`, so a lopsided matchup never claims a
+ * certainty the model didn't predict. Genuine 0 and 1 keep their flat labels.
+ */
+function winPercents(probA: number, probB: number): [WinPct, WinPct] {
+  const underdogIsA = probA <= probB;
+  const underdogProb = underdogIsA ? probA : probB;
+
+  const underdogPct = round1(underdogProb * 100);
+  let underdog: WinPct;
+  let favourite: WinPct;
+
+  if (underdogPct === 0 && underdogProb > 0) {
+    underdog = { value: PCT_FLOOR, label: `<${PCT_FLOOR}%` };
+    favourite = { value: 100 - PCT_FLOOR, label: `>${round1(100 - PCT_FLOOR)}%` };
+  } else {
+    underdog = { value: underdogPct, label: `${underdogPct}%` };
+    const favouritePct = round1(100 - underdogPct);
+    favourite = { value: favouritePct, label: `${favouritePct}%` };
+  }
+
+  return underdogIsA ? [underdog, favourite] : [favourite, underdog];
+}
+
 function Corner({
   side,
   poke,
   list,
   onChange,
   phase,
-  prob,
+  pct,
   isWinner,
 }: {
   side: "a" | "b";
@@ -324,12 +364,11 @@ function Corner({
   list: Pokemon[];
   onChange: (id: number) => void;
   phase: Phase;
-  prob: number | null;
+  pct: WinPct | null;
   isWinner: boolean;
 }) {
   const cornerClass = side === "a" ? "corner-a" : "corner-b";
   const accent = side === "a" ? STEEL_LIGHT : DUSTY_LIGHT;
-  const pct = prob === null ? null : Math.round(prob * 1000) / 10;
 
   return (
     <div
@@ -375,13 +414,13 @@ function Corner({
               Win chance
             </span>
             <span className="text-2xl font-black" style={{ color: accent }}>
-              {pct}%
+              {pct.label}
             </span>
           </div>
           <div className="h-3 w-full overflow-hidden rounded-full bg-black/40">
             <div
               className="prob-fill h-full rounded-full"
-              style={{ width: `${pct}%`, backgroundColor: accent }}
+              style={{ width: `${pct.value}%`, backgroundColor: accent }}
             />
           </div>
           {isWinner && (
@@ -970,6 +1009,9 @@ export default function Home() {
 
   const aWins =
     result !== null && result.a.win_probability >= result.b.win_probability;
+  const [pctA, pctB] = result
+    ? winPercents(result.a.win_probability, result.b.win_probability)
+    : [null, null];
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center px-4 py-10">
@@ -1003,7 +1045,7 @@ export default function Home() {
             resetResult();
           }}
           phase={phase}
-          prob={result ? result.a.win_probability : null}
+          pct={pctA}
           isWinner={result !== null && aWins}
         />
 
@@ -1027,7 +1069,7 @@ export default function Home() {
             resetResult();
           }}
           phase={phase}
-          prob={result ? result.b.win_probability : null}
+          pct={pctB}
           isWinner={result !== null && !aWins}
         />
       </div>
@@ -1050,12 +1092,7 @@ export default function Home() {
             {cap((aWins ? result.a : result.b).name)}
           </span>{" "}
           is favoured with a{" "}
-          <span className="font-bold">
-            {Math.round(
-              Math.max(result.a.win_probability, result.b.win_probability) * 1000,
-            ) / 10}
-            %
-          </span>{" "}
+          <span className="font-bold">{(aWins ? pctA : pctB)?.label}</span>{" "}
           win chance.
         </p>
       )}
